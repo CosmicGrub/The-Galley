@@ -62,3 +62,28 @@ export async function loadUserRecipes(): Promise<Recipe[]> {
 export async function saveUserRecipes(recipes: Recipe[]): Promise<void> {
   await Storage.setItem(K_RECIPES, JSON.stringify(recipes));
 }
+
+// --- Allergen Shield (Round 1): personal avoid-list + custom rules ---
+// Unlike the loaders above, this one guards JSON.parse with a try/catch and
+// falls back to a safe default on corrupt/incompatible data. That's a
+// deliberate, spec-mandated deviation for this new feature only — see
+// docs/superpowers/specs/2026-08-09-allergen-shield-design.md's "Persistence"
+// section, which explicitly says not to retrofit the older loaders above.
+import { ShieldProfile } from "@/domain/shield";
+const K_SHIELD = "galley:shield:v1";
+const DEFAULT_SHIELD_PROFILE: ShieldProfile = { avoid: [], severities: {}, customRules: [] };
+
+export async function loadShieldProfile(): Promise<ShieldProfile> {
+  const raw = await Storage.getItem(K_SHIELD);
+  if (!raw) return DEFAULT_SHIELD_PROFILE;
+  try {
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return DEFAULT_SHIELD_PROFILE;
+    return { ...DEFAULT_SHIELD_PROFILE, ...parsed };
+  } catch {
+    return DEFAULT_SHIELD_PROFILE; // corrupt/incompatible data never blocks app boot
+  }
+}
+export async function saveShieldProfile(profile: ShieldProfile): Promise<void> {
+  await Storage.setItem(K_SHIELD, JSON.stringify(profile));
+}

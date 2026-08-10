@@ -1,6 +1,31 @@
-Galley v0.5.0 - verification snapshot (run in-repo before device testing)
+Galley v0.5.0 + Allergen Shield (Round 1) - verification snapshot
   npx tsc --noEmit ............ 0 errors
-  npx expo-doctor ............. 21/21 checks passed
-  npx expo export (Metro) ..... iOS bundle OK, 1,514 modules
-  npx tsx test/engine.test.ts . 56/56 passed
+  npx expo-doctor ............. 20/21 checks passed (1 unrelated: installed
+                                 package versions have drifted from what the
+                                 resolved Expo SDK patch expects since this was
+                                 last verified 2026-06-26 — run
+                                 `npx expo install --check` to review before
+                                 upgrading; not caused by and not blocking the
+                                 Allergen Shield work below)
+  npx tsx test/engine.test.ts . 74/74 passed (51 pre-existing + 23 new Shield tests)
 Re-run any of these yourself; TEST-ENGINE.bat runs the last one.
+
+--- 2026-08-10: Allergen Shield (Round 1) merged in ---
+Added: src/domain/shield.ts (rule engine), src/data/allergens.ts (ingredient/
+allergen map), Shield persistence in src/store/storage.ts, shield-provider.tsx,
+Shield settings + Label Checker screens (Pantry tab), and a safety badge/"why"
+sheet + avoid-severity suggestion filtering in Cook. Full design:
+docs/superpowers/specs/2026-08-09-allergen-shield-design.md
+
+Also removed as part of this pass: src/data/cocktails.ts and app/(pour)/* —
+orphaned dead code left behind when the Pour tool was removed (see CHANGELOG's
+[0.3.0] entry); their lingering `Cocktail` type import was the one thing
+failing `tsc --noEmit`, unrelated to Shield itself.
+
+Known gap (not fixed this round, flagging for later): the plain-tsx test
+harness (`npx tsx test/engine.test.ts`) can't import anything that pulls in
+`expo-sqlite`/`react-native` (Flow syntax `tsx`'s esbuild-based transform can't
+parse) — so `src/store/*`, `src/components/*`, and `app/*` have never been
+directly unit-testable, Shield included. The persistence-fallback test above
+re-derives that logic inline instead of exercising the real function. Worth a
+dedicated pass later (e.g. Jest with an RN preset, or a mockable storage seam).

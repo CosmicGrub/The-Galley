@@ -35,5 +35,6 @@ export const colors = {
   accent: "#C2562B", // burnt orange
   good: "#3F7D5B",
   warn: "#B8862F",
+  danger: "#B3413F",
   onAccent: "#FFFFFF",
 };

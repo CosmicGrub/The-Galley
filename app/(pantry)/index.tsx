@@ -38,6 +38,19 @@ export default function Pantry() {
         Everything Cook reads from. Perishables get an expiry date automatically. Tap an item to remove it.
       </Text>
 
+      <View style={{ flexDirection: "row", gap: 18 }}>
+        <Link href="/shield" asChild>
+          <Pressable>
+            <Text style={{ color: colors.accent, fontWeight: "700" }}>Allergen Shield →</Text>
+          </Pressable>
+        </Link>
+        <Link href="/label-check" asChild>
+          <Pressable>
+            <Text style={{ color: colors.accent, fontWeight: "700" }}>Check a label →</Text>
+          </Pressable>
+        </Link>
+      </View>
+
       <View style={{ flexDirection: "row", gap: 8 }}>
         <TextInput
           style={[inputStyle, { flex: 1 }]}
