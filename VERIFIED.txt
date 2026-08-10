@@ -1,0 +1,6 @@
+Galley v0.5.0 - verification snapshot (run in-repo before device testing)
+  npx tsc --noEmit ............ 0 errors
+  npx expo-doctor ............. 21/21 checks passed
+  npx expo export (Metro) ..... iOS bundle OK, 1,514 modules
+  npx tsx test/engine.test.ts . 56/56 passed
+Re-run any of these yourself; TEST-ENGINE.bat runs the last one.

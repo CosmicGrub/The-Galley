@@ -1,0 +1,169 @@
+import { matchRecipes, pickOne, makeableNow, almostMakeable, missingFrom } from "../src/domain/matcher";
+import { reverseScale, convert } from "../src/domain/convert";
+import { findSwaps } from "../src/domain/swap";
+import { normalize } from "../src/domain/normalize";
+import { consume } from "../src/domain/consume";
+import { useItAll } from "../src/domain/combo";
+import { planMeals } from "../src/domain/plan";
+import { shelfLifeDays, defaultExpiry } from "../src/domain/shelflife";
+import { parseQuantity, parseIngredientLine } from "../src/domain/parse";
+import { RECIPES } from "../src/data/recipes";
+import { PantryItem } from "../src/domain/types";
+
+let pass = 0, fail = 0;
+function ok(name: string, cond: boolean) {
+  if (cond) { pass++; console.log("  ✓ " + name); }
+  else { fail++; console.log("  ✗ FAIL: " + name); }
+}
+
+const now = Date.UTC(2026, 5, 26);
+const DAY = 86400000;
+
+console.log("\n[normalize] aliases & plurals collapse");
+ok("scallions -> green onion", normalize("Scallions") === "green onion");
+ok("garbanzo beans -> chickpeas", normalize("garbanzo beans") === "chickpeas");
+ok("Large Eggs -> egg", normalize("Large Eggs") === "egg");
+ok("Spaghetti -> pasta", normalize("Spaghetti") === "pasta");
+
+console.log("\n[matcher] Cook from a real fridge");
+const pantry: PantryItem[] = [
+  { name: "spaghetti", addedAt: now },                          // -> pasta
+  { name: "garlic", addedAt: now },
+  { name: "eggs", addedAt: now },                               // -> egg
+  { name: "parmesan", addedAt: now },
+  { name: "bacon", addedAt: now },
+  { name: "green onion", addedAt: now, perishable: true, expiresAt: now + 1 * DAY }, // dying
+];
+const ranked = matchRecipes(pantry, RECIPES, { now, assumeStaples: true });
+const top = pickOne(ranked, 0)!;
+ok("returns a suggestion", top != null);
+ok("top suggestion is fully makeable", top.makeable === true);
+const carbonara = ranked.find(r => r.recipe.id === "carbonara")!;
+ok("carbonara is makeable (have pasta/egg/parmesan/bacon + staples)", carbonara.makeable);
+const curry = ranked.find(r => r.recipe.id === "chickpea-curry")!;
+ok("curry NOT makeable (no chickpeas/tomatoes)", curry.makeable === false && curry.missing.length > 0);
+ok("makeableNow filters correctly", makeableNow(ranked).every(r => r.makeable));
+
+console.log("\n[matcher] perishable priority breaks ties toward clearing the fridge");
+// fried-rice uses the dying green onion; ensure it ranks above an equally-makeable
+// recipe that doesn't. Add rice+ so fried-rice is makeable.
+const pantry2: PantryItem[] = [
+  ...pantry,
+  { name: "rice", addedAt: now },
+];
+const ranked2 = makeableNow(matchRecipes(pantry2, RECIPES, { now }));
+const friedIdx = ranked2.findIndex(r => r.recipe.id === "fried-rice");
+ok("fried-rice (uses dying green onion) surfaces among makeable", friedIdx >= 0);
+ok("spin-again is deterministic & wraps",
+   pickOne(ranked2, ranked2.length)!.recipe.id === pickOne(ranked2, 0)!.recipe.id);
+
+console.log("\n[normalize] more aliases (kept after Pour removal)");
+ok("courgette -> zucchini", normalize("courgette") === "zucchini");
+ok("aubergine -> eggplant", normalize("aubergine") === "eggplant");
+ok("all-purpose flour -> flour", normalize("all-purpose flour") === "flour");
+
+console.log("\n[convert] units");
+ok("1 tbsp -> ~14.79 ml", Math.abs(convert(1, "tbsp", "ml")! - 14.7868) < 0.01);
+ok("500 g -> 0.5 kg", convert(500, "g", "kg") === 0.5);
+ok("volume<->weight refused (needs density)", convert(1, "cup", "g") === null);
+
+console.log("\n[convert] reverse-scale: 'I only have 600g flour'");
+const cake = {
+  id: "cake", title: "Cake", servings: 8, minutes: 60, tags: [],
+  ingredients: [
+    { name: "flour", qty: 300, unit: "g" as const },
+    { name: "sugar", qty: 200, unit: "g" as const },
+    { name: "egg", qty: 4, unit: "count" as const },
+  ],
+  steps: [],
+};
+const rs = reverseScale(cake, "flour", 600, "g")!;
+ok("factor = 2 when you have double the flour", rs.factor === 2);
+ok("sugar scales to 400g", rs.recipe.ingredients[1].qty === 400);
+ok("eggs scale to 8", rs.recipe.ingredients[2].qty === 8);
+ok("servings scale to 16", rs.recipe.servings === 16);
+
+console.log("\n[swap] substitutions");
+ok("buttermilk has a swap", findSwaps("buttermilk").length > 0);
+ok("swap normalizes input (Buttermilk)", findSwaps("Buttermilk").length > 0);
+ok("unknown ingredient -> no swaps, no crash", findSwaps("dragonfruit").length === 0);
+
+console.log("\n[v0.4] filters: diet / time / cooking method");
+const vegPantry: PantryItem[] = [
+  { name: "pasta", addedAt: now }, { name: "garlic", addedAt: now },
+  { name: "onion", addedAt: now }, { name: "canned tomatoes", addedAt: now },
+  { name: "chickpeas", addedAt: now }, { name: "curry powder", addedAt: now },
+];
+const veg = matchRecipes(vegPantry, RECIPES, { now, filters: { diets: ["vegetarian"] } });
+ok("diet filter keeps only vegetarian recipes", veg.every(r => r.recipe.tags.includes("vegetarian")));
+ok("diet filter excludes carbonara (not vegetarian)", !veg.some(r => r.recipe.id === "carbonara"));
+const quick = matchRecipes(vegPantry, RECIPES, { now, filters: { maxMinutes: 15 } });
+ok("time filter keeps only <=15 min", quick.every(r => r.recipe.minutes <= 15));
+const ovenOnly = matchRecipes(vegPantry, RECIPES, { now, filters: { methods: ["oven"] } });
+ok("oven filter returns only oven recipes", ovenOnly.length > 0 && ovenOnly.every(r => (r.recipe.method ?? []).includes("oven")));
+const grillOnly = matchRecipes(vegPantry, RECIPES, { now, filters: { methods: ["grill"] } });
+ok("grill filter returns nothing (no grill recipes)", grillOnly.length === 0);
+const stove = matchRecipes(vegPantry, RECIPES, { now, filters: { methods: ["stove", "blender"] } });
+ok("method filter (stove+blender) keeps stove recipes", stove.length > 0);
+
+console.log("\n[v0.4] almost-makeable feeds a shopping list");
+const almostPantry: PantryItem[] = [
+  { name: "canned tomatoes", addedAt: now }, { name: "onion", addedAt: now },
+  { name: "garlic", addedAt: now }, { name: "curry powder", addedAt: now },
+]; // chickpea-curry is missing exactly chickpeas
+const rankedA = matchRecipes(almostPantry, RECIPES, { now });
+const almost = almostMakeable(rankedA, 1);
+ok("curry surfaces as 1-away", almost.some(r => r.recipe.id === "chickpea-curry"));
+ok("every almost result is missing 1 item", almost.every(r => r.missing.length === 1));
+ok("shopping list includes chickpeas", missingFrom(almost).includes("chickpeas"));
+
+console.log("\n[v0.4] 'I made this' consumes from the pantry");
+const before: PantryItem[] = [
+  { name: "pasta", addedAt: now, qty: 500, unit: "g" },
+  { name: "garlic", addedAt: now },
+  { name: "olive oil", addedAt: now },
+];
+const aglio = RECIPES.find(r => r.id === "aglio-olio")!;
+const after = consume(before, aglio);
+const pastaAfter = after.find(p => p.name === "pasta");
+ok("pasta decremented by recipe amount (500 - 200 = 300g)", pastaAfter?.qty === 300);
+ok("garlic (no qty) consumed/removed", !after.some(p => p.name === "garlic"));
+ok("staple olive oil is NOT consumed", after.some(p => p.name === "olive oil"));
+
+console.log("\n[v0.4] 'use it all' covers multiple pantry items");
+const combo = useItAll(vegPantry, RECIPES, 3, now);
+ok("combo picks at least one recipe", combo.combo.length >= 1);
+ok("combo covers multiple distinct items", combo.covered.length >= 2);
+
+console.log("\n[v0.4] plan a few nights + gap list");
+const plan = planMeals(vegPantry, RECIPES, 3, { now });
+ok("plan returns up to 3 distinct nights", plan.nights.length >= 1 && plan.nights.length <= 3);
+ok("plan nights are distinct recipes",
+   new Set(plan.nights.map(n => n.recipe.id)).size === plan.nights.length);
+ok("gaps is a (possibly empty) string array", Array.isArray(plan.gaps));
+
+console.log("\n[v0.4] auto-expiry from shelf-life data");
+ok("milk has a shelf life", (shelfLifeDays("milk") ?? 0) > 0);
+ok("avocado pulls from produce table (4 days)", shelfLifeDays("Avocados") === 4);
+ok("unknown item -> no expiry (treated non-perishable)", defaultExpiry("baking soda") === undefined);
+ok("perishable -> future expiry", (defaultExpiry("chicken", now) ?? 0) > now);
+
+console.log("\n[v0.5] ingredient parser handles fractions");
+ok("'1/2' -> 0.5", parseQuantity("1/2") === 0.5);
+ok("'1 1/2' -> 1.5", parseQuantity("1 1/2") === 1.5);
+ok("vulgar '\u00bd' -> 0.5", parseQuantity("\u00bd") === 0.5);
+ok("'2' -> 2", parseQuantity("2") === 2);
+ok("non-numeric -> null", parseQuantity("salt") === null);
+const pi1 = parseIngredientLine("1/2 cup flour")!;
+ok("'1/2 cup flour' name", pi1.name === "flour");
+ok("'1/2 cup flour' qty", pi1.qty === 0.5);
+ok("'1/2 cup flour' unit", pi1.unit === "cup");
+const pi2 = parseIngredientLine("2 eggs")!;
+ok("'2 eggs' -> count", pi2.qty === 2 && pi2.unit === "count" && pi2.name === "eggs");
+const pi3 = parseIngredientLine("salt")!;
+ok("'salt' -> name only", pi3.name === "salt" && pi3.qty === undefined);
+const pi4 = parseIngredientLine("200 g pasta")!;
+ok("'200 g pasta'", pi4.qty === 200 && pi4.unit === "g" && pi4.name === "pasta");
+
+console.log(`\n==== ${pass} passed, ${fail} failed ====\n`);
+if (fail > 0) process.exit(1);

@@ -1,0 +1,41 @@
+GALLEY - RUN IT ON YOUR PHONE
+=============================
+
+You need: your Windows laptop, your Galaxy Z Fold 5, both on the SAME Wi-Fi.
+No Android Studio. First time ~20 minutes; after that it's instant.
+
+Already verified before it reaches your phone:
+  TypeScript 0 errors  -  expo-doctor 21/21  -  Metro bundles (1,514 modules)
+  -  engine 56/56 tests. So anything you see on-device is visual/behavioral,
+  not a broken build.
+
+------------------------------------------------------------------
+RECOMMENDED - "real app" build (works with the barcode scanner,
+avoids the Expo Go SDK-56 quirk):
+------------------------------------------------------------------
+1) Unzip this folder to  C:\Users\<you>\Galley  (short path, no spaces).
+2) Make a FREE Expo account at  https://expo.dev/signup  (confirm the email).
+3) Double-click  BUILD-APP.bat  and follow it. It installs the project,
+   logs you in to Expo, and builds an Android APK in Expo's cloud.
+   Prompts:  "Create an EAS project?" -> y     "Generate Keystore?" -> Yes
+4) When it finishes, EAS prints a LINK + QR. Open it on the Fold 5 and
+   INSTALL the Galley app (allow "install unknown apps" if asked).
+5) Back on the laptop, double-click  RUN-DEVBUILD.bat , then open Galley
+   on your phone - it connects automatically.
+   Later: just RUN-DEVBUILD.bat + open Galley. Rebuild only if native libs change.
+
+------------------------------------------------------------------
+QUICK LOOK - Expo Go (fast, but barcode/native bits are limited):
+------------------------------------------------------------------
+1) Double-click  SETUP-AND-RUN.bat  (installs Node if needed, shows a QR).
+2) Install "Expo Go" on the Fold 5. If it won't load on SDK 56, install
+   Expo Go 56.0.0 specifically (from Expo's official GitHub releases).
+3) Expo Go -> "Scan QR code" -> scan the QR in the laptop window.
+
+------------------------------------------------------------------
+OTHER FILES
+  RUN-DEVBUILD.bat .. start the server for the installed app (main path)
+  RUN.bat ........... start again for the Expo Go path
+  TEST-ENGINE.bat ... run the 56 logic tests (no phone needed)
+
+Anything red in the terminal -> copy it back to Claude.
