@@ -87,3 +87,27 @@ export async function loadShieldProfile(): Promise<ShieldProfile> {
 export async function saveShieldProfile(profile: ShieldProfile): Promise<void> {
   await Storage.setItem(K_SHIELD, JSON.stringify(profile));
 }
+
+// --- Cook Journal (Round 2): log of what's actually been cooked ---
+// Same deliberate deviation as Shield above (guarded JSON.parse + safe
+// default fallback) rather than the older loaders' unguarded parse — see
+// docs/superpowers/specs/2026-08-10-cook-journal-design.md's "Persistence"
+// section.
+import { CookJournal } from "@/domain/cookjournal";
+const K_JOURNAL = "galley:cookjournal:v1";
+const DEFAULT_JOURNAL: CookJournal = { entries: [] };
+
+export async function loadCookJournal(): Promise<CookJournal> {
+  const raw = await Storage.getItem(K_JOURNAL);
+  if (!raw) return DEFAULT_JOURNAL;
+  try {
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== "object" || !Array.isArray(parsed.entries)) return DEFAULT_JOURNAL;
+    return parsed as CookJournal;
+  } catch {
+    return DEFAULT_JOURNAL; // corrupt/incompatible data never blocks app boot
+  }
+}
+export async function saveCookJournal(journal: CookJournal): Promise<void> {
+  await Storage.setItem(K_JOURNAL, JSON.stringify(journal));
+}

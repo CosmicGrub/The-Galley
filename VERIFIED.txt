@@ -1,4 +1,4 @@
-Galley v0.5.0 + Allergen Shield (Round 1) - verification snapshot
+Galley v0.5.0 + Allergen Shield (R1) + Cook Journal (R2) - verification snapshot
   npx tsc --noEmit ............ 0 errors
   npx expo-doctor ............. 20/21 checks passed (1 unrelated: installed
                                  package versions have drifted from what the
@@ -6,8 +6,12 @@ Galley v0.5.0 + Allergen Shield (Round 1) - verification snapshot
                                  last verified 2026-06-26 — run
                                  `npx expo install --check` to review before
                                  upgrading; not caused by and not blocking the
-                                 Allergen Shield work below)
-  npx tsx test/engine.test.ts . 74/74 passed (51 pre-existing + 23 new Shield tests)
+                                 Shield/Journal work below. The two packages
+                                 Round 2 added, expo-image-picker and
+                                 expo-file-system, resolved at correctly
+                                 SDK-56-aligned versions and are NOT part of
+                                 this drift.)
+  npx tsx test/engine.test.ts . 101/101 passed (51 original + 23 Shield + 27 Journal)
 Re-run any of these yourself; TEST-ENGINE.bat runs the last one.
 
 --- 2026-08-10: Allergen Shield (Round 1) merged in ---
@@ -29,3 +33,31 @@ parse) — so `src/store/*`, `src/components/*`, and `app/*` have never been
 directly unit-testable, Shield included. The persistence-fallback test above
 re-derives that logic inline instead of exercising the real function. Worth a
 dedicated pass later (e.g. Jest with an RN preset, or a mockable storage seam).
+
+--- 2026-08-10: Cook Mode + Cook Journal (Round 2) merged in ---
+Added: src/domain/cookjournal.ts (journal bookkeeping + a real-recipe-text-
+grounded step-duration parser), Journal persistence in src/store/storage.ts,
+journal-provider.tsx, app/(cook)/cook-mode.tsx (step-by-step walkthrough with
+optional per-step timers), app/(cook)/post-cook.tsx (optional plate photo +
+1-5 difficulty rating + notes), app/(cook)/history.tsx. The existing instant
+"I made this" button is unchanged (still calls made() first) but now also
+opens the same optional post-cook flow afterward. Full design:
+docs/superpowers/specs/2026-08-10-cook-journal-design.md
+
+New dependencies: expo-image-picker (~56.0.23), expo-file-system (~56.0.9) —
+plate photos are copied into the app's own document directory and only a
+file:// URI is ever persisted, never a base64 blob in KV storage (the
+reference app's own prior audit flagged exactly that pattern as a storage-
+quota risk). Same [shield]-section workaround applies to the new
+[cookjournal] loadCookJournal test (storage.ts can't be imported under plain
+tsx — see "Known gap" above); it re-derives the fallback logic inline too.
+
+The `npm_config_legacy_peer_deps` flag was needed for one `expo install`
+invocation to work around a pre-existing (unrelated to this round) peer-
+dependency conflict between root `react` and a transitive `react-dom` pulled
+in by expo-router's optional web/DOM-components support — confirmed via a
+zero-change `npm install --dry-run` reproducing the identical error
+beforehand. As a side effect, npm pruned ~17 stale/orphaned packages
+(react-dom, @radix-ui/*, and their sub-deps) from package-lock.json; grepped
+the full source tree first to confirm none of them were actually imported
+anywhere (this is a pure native app, no web/DOM-components usage).

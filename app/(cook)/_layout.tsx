@@ -14,6 +14,18 @@ export default function Layout() {
           headerLargeTitle: false,
         }}
       />
+      <Stack.Screen
+        name="cook-mode"
+        options={{ title: "Cook Mode", presentation: "fullScreenModal", headerLargeTitle: false }}
+      />
+      <Stack.Screen
+        name="post-cook"
+        options={{ title: "How Did It Go?", presentation: "modal", headerLargeTitle: false }}
+      />
+      <Stack.Screen
+        name="history"
+        options={{ title: "Cook History", presentation: "modal", headerLargeTitle: false }}
+      />
     </TabStack>
   );
 }

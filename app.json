@@ -24,6 +24,13 @@
           "cameraPermission": "Galley uses the camera to scan grocery barcodes you add to your pantry."
         }
       ],
+      [
+        "expo-image-picker",
+        {
+          "cameraPermission": "Galley uses the camera to take a photo of your finished plate.",
+          "photosPermission": "Galley uses your photo library to add a photo of your finished plate."
+        }
+      ],
       "expo-sqlite",
       "expo-status-bar"
     ],

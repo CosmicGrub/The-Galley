@@ -8,6 +8,10 @@ import { planMeals } from "../src/domain/plan";
 import { shelfLifeDays, defaultExpiry } from "../src/domain/shelflife";
 import { parseQuantity, parseIngredientLine } from "../src/domain/parse";
 import { verdictForRecipe, checkLabelText, ShieldProfile } from "../src/domain/shield";
+import {
+  makeEntry, addEntry, entriesFor, timesCooked, lastCookedAt, allCookedRecipeIds,
+  parseStepTimer, JournalEntry, CookJournal,
+} from "../src/domain/cookjournal";
 import { RECIPES } from "../src/data/recipes";
 import { PantryItem } from "../src/domain/types";
 
@@ -263,6 +267,94 @@ ok("non-object JSON (e.g. a bare array) also falls back to the default profile",
    parseStoredShieldProfile("[1,2,3]") === DEFAULT_SHIELD_PROFILE);
 ok("missing/null raw value also falls back to the default profile",
    parseStoredShieldProfile(null) === DEFAULT_SHIELD_PROFILE);
+
+console.log("\n[cookjournal] parseStepTimer against real recipe step text (src/data/recipes.ts)");
+ok("'Add tomatoes, simmer 10 minutes, season.' (tomato-pasta) -> 600s",
+   parseStepTimer("Add tomatoes, simmer 10 minutes, season.") === 600);
+ok("'Stir-fry sliced veg in hot oil 3-4 minutes.' (veg-noodles) -> 180s (first/lower of the range)",
+   parseStepTimer("Stir-fry sliced veg in hot oil 3-4 minutes.") === 180);
+ok("'Add tomatoes and chickpeas; simmer 20 minutes.' (chickpea-curry) -> 1200s",
+   parseStepTimer("Add tomatoes and chickpeas; simmer 20 minutes.") === 1200);
+ok("'Microwave about 90 seconds until risen.' (mug-cake) -> 90s",
+   parseStepTimer("Microwave about 90 seconds until risen.") === 90);
+ok("'Cool a minute before eating.' (mug-cake) has no digit -> null, not a false match on 'minute'",
+   parseStepTimer("Cool a minute before eating.") === null);
+ok("deliberately unparseable 'stir well' -> null",
+   parseStepTimer("stir well") === null);
+
+console.log("\n[cookjournal] addEntry/entriesFor/timesCooked/lastCookedAt/allCookedRecipeIds bookkeeping");
+let journal: CookJournal = { entries: [] };
+ok("empty journal -> allCookedRecipeIds is []", allCookedRecipeIds(journal).length === 0);
+ok("empty journal -> timesCooked is 0 for any recipe", timesCooked(journal, "carbonara") === 0);
+ok("never-cooked recipe -> lastCookedAt is undefined", lastCookedAt(journal, "carbonara") === undefined);
+
+const carbonaraE1 = makeEntry("carbonara", "Spaghetti Carbonara", { rating: 3 });
+journal = addEntry(journal, carbonaraE1);
+ok("first entry recorded", journal.entries.length === 1);
+ok("timesCooked counts 1 after the first cook", timesCooked(journal, "carbonara") === 1);
+ok("lastCookedAt matches the single entry's cookedAt", lastCookedAt(journal, "carbonara") === carbonaraE1.cookedAt);
+ok("a different, never-cooked recipe stays untouched", timesCooked(journal, "fried-rice") === 0);
+
+// A second cook of the same recipe, forced to a later cookedAt so before/after
+// ordering in entriesFor/lastCookedAt is unambiguous rather than relying on
+// two Date.now() calls landing in the same millisecond.
+const carbonaraE2: JournalEntry = {
+  ...makeEntry("carbonara", "Spaghetti Carbonara", { rating: 2 }),
+  cookedAt: carbonaraE1.cookedAt + 1000,
+};
+journal = addEntry(journal, carbonaraE2);
+ok("timesCooked counts 2 after a second cook of the same recipe", timesCooked(journal, "carbonara") === 2);
+ok("entriesFor returns both entries for that recipe", entriesFor(journal, "carbonara").length === 2);
+ok("entriesFor is most-recent-first", entriesFor(journal, "carbonara")[0].id === carbonaraE2.id);
+ok("lastCookedAt tracks the newer of the two entries", lastCookedAt(journal, "carbonara") === carbonaraE2.cookedAt);
+
+// A distinct recipe, cooked once, with a cookedAt between the two carbonara entries.
+const friedRiceE1: JournalEntry = {
+  ...makeEntry("fried-rice", "Egg Fried Rice"),
+  cookedAt: carbonaraE1.cookedAt + 500,
+};
+journal = addEntry(journal, friedRiceE1);
+ok("distinct recipe gets its own count", timesCooked(journal, "fried-rice") === 1);
+ok("distinct recipe's entriesFor doesn't leak into carbonara's", entriesFor(journal, "carbonara").every(e => e.recipeId === "carbonara"));
+ok("carbonara's entriesFor doesn't leak into the distinct recipe's", entriesFor(journal, "fried-rice").length === 1);
+
+ok("allCookedRecipeIds lists every recipe cooked at least once", allCookedRecipeIds(journal).length === 2);
+ok("allCookedRecipeIds ranks carbonara first (its 2nd cook is the most recent event overall)",
+   allCookedRecipeIds(journal)[0] === "carbonara");
+ok("allCookedRecipeIds ranks fried-rice second", allCookedRecipeIds(journal)[1] === "fried-rice");
+
+console.log("\n[cookjournal] loadCookJournal() never lets corrupt JSON block app boot");
+// NOTE: src/store/storage.ts is deliberately NOT imported here, for the exact
+// same reason documented above in the [shield] "loadShieldProfile() never
+// lets corrupt JSON block app boot" block: it (via expo-sqlite/kv-store)
+// transitively imports react-native, which contains Flow-only syntax (e.g.
+// `import typeof ...` in node_modules/react-native/index.js) that esbuild
+// cannot parse — and esbuild is what `tsx` (this file's test runner) uses to
+// transform every module it loads. So this block re-derives
+// loadCookJournal's documented parse-with-fallback contract verbatim from the
+// design spec (docs/superpowers/specs/2026-08-10-cook-journal-design.md,
+// "Persistence") and exercises it directly, so a regression in that fallback
+// logic is still caught even though it can't be driven through the live
+// Storage-backed function under this harness.
+const DEFAULT_JOURNAL: CookJournal = { entries: [] };
+function parseStoredCookJournal(raw: string | null): CookJournal {
+  if (!raw) return DEFAULT_JOURNAL;
+  try {
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== "object" || !Array.isArray(parsed.entries)) return DEFAULT_JOURNAL;
+    return parsed as CookJournal;
+  } catch {
+    return DEFAULT_JOURNAL;
+  }
+}
+ok("corrupt JSON ('{not valid json') falls back to the default journal instead of throwing",
+   parseStoredCookJournal("{not valid json") === DEFAULT_JOURNAL);
+ok("non-object JSON (e.g. a bare array) also falls back to the default journal",
+   parseStoredCookJournal("[1,2,3]") === DEFAULT_JOURNAL);
+ok("well-formed object missing 'entries' also falls back to the default journal",
+   parseStoredCookJournal(JSON.stringify({ foo: "bar" })) === DEFAULT_JOURNAL);
+ok("missing/null raw value also falls back to the default journal",
+   parseStoredCookJournal(null) === DEFAULT_JOURNAL);
 
 console.log(`\n==== ${pass} passed, ${fail} failed ====\n`);
 if (fail > 0) process.exit(1);

@@ -12,7 +12,7 @@ import { CookingMethod, Recipe, RecipeFilter } from "@/domain/types";
 import { ShieldStatus } from "@/domain/shield";
 import { colors } from "@/theme/colors";
 import { Card, PrimaryButton, Chip } from "@/components/ui";
-import { Link } from "expo-router";
+import { Link, useRouter } from "expo-router";
 
 const DIETS = ["vegetarian", "vegan"] as const;
 const TIMES: { label: string; v?: number }[] = [
@@ -27,6 +27,7 @@ const METHODS: { label: string; v: CookingMethod }[] = [
 function haptic() { if (process.env.EXPO_OS === "ios") void Haptics.selectionAsync(); }
 
 export default function Cook() {
+  const router = useRouter();
   const { pantry, ready, made, undoMade, canUndo } = usePantry();
   const { recipes } = useRecipes();
   const shopping = useShopping();
@@ -99,11 +100,22 @@ export default function Cook() {
         </View>
       </View>
 
-      <Link href="/new-recipe" asChild>
-        <Pressable style={{ alignSelf: "flex-start" }}>
-          <Text style={{ color: colors.accent, fontWeight: "700" }}>＋ Add your own recipe</Text>
-        </Pressable>
-      </Link>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 18 }}>
+        <Link href="/new-recipe" asChild>
+          <Pressable>
+            <Text style={{ color: colors.accent, fontWeight: "700" }}>＋ Add your own recipe</Text>
+          </Pressable>
+        </Link>
+        {/* History entry point — this screen has no header-button precedent
+            (tab-stack.tsx's shared screenOptions don't set one anywhere in
+            this codebase), so this mirrors Round 1's in-body Link pattern
+            from app/(pantry)/index.tsx (Shield/Label-check) instead. */}
+        <Link href="/history" asChild>
+          <Pressable>
+            <Text style={{ color: colors.accent, fontWeight: "700" }}>History →</Text>
+          </Pressable>
+        </Link>
+      </View>
 
       {pantry.length === 0 ? (
         <Text selectable style={{ color: colors.secondaryLabel, fontSize: 17, lineHeight: 25 }}>
@@ -153,12 +165,32 @@ export default function Cook() {
           </Animated.View>
 
           {pick!.makeable && (
-            <PrimaryButton title="✓ I made this" onPress={() => {
-              if (process.env.EXPO_OS === "ios") void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-              made(r!);            // deduct ingredients from the pantry
-              setServings(null);
-              setSpin((x) => x + 1);
-            }} />
+            <View style={{ flexDirection: "row", gap: 12 }}>
+              <View style={{ flex: 1 }}>
+                <PrimaryButton title="✓ I made this" onPress={() => {
+                  if (process.env.EXPO_OS === "ios") void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+                  made(r!);            // deduct ingredients from the pantry
+                  setServings(null);
+                  setSpin((x) => x + 1);
+                  // Instant logging is no longer the terminal action — it now
+                  // also opens the optional photo/rating flow, skippable in
+                  // one tap there. Pantry deduction above is unchanged.
+                  router.push({ pathname: "/post-cook", params: { recipeId: r!.id } });
+                }} />
+              </View>
+              <Link href={{ pathname: "/cook-mode", params: { recipeId: r!.id } }} asChild>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Start Cooking"
+                  style={{
+                    flex: 1, paddingVertical: 15, borderRadius: 14, borderCurve: "continuous",
+                    borderWidth: 1, borderColor: colors.separator, alignItems: "center",
+                  }}
+                >
+                  <Text style={{ color: colors.label, fontWeight: "700", fontSize: 16 }}>▶ Start Cooking</Text>
+                </Pressable>
+              </Link>
+            </View>
           )}
           <View style={{ flexDirection: "row", justifyContent: "center", alignItems: "center", gap: 18 }}>
             <Pressable onPress={() => { haptic(); setSpin((x) => x + 1); }} style={{ paddingVertical: 12 }}>
