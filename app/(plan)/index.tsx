@@ -6,6 +6,7 @@ import { useRecipes } from "@/components/recipes-provider";
 import { useShopping } from "@/components/shopping-provider";
 import { planMeals } from "@/domain/plan";
 import { useItAll } from "@/domain/combo";
+import { normalize } from "@/domain/normalize";
 import { loadPlanSettings, savePlanSettings } from "@/store/storage";
 import { colors } from "@/theme/colors";
 import { enterItem, layout } from "@/theme/motion";
@@ -17,7 +18,6 @@ export default function Plan() {
   const { recipes } = useRecipes();
   const shopping = useShopping();
   const [nights, setNights] = useState(3);
-  const [added, setAdded] = useState(false);
   // Don't let the async settings load clobber a choice the user already made.
   const touched = useRef(false);
   useEffect(() => {
@@ -29,7 +29,13 @@ export default function Plan() {
 
   const plan = useMemo(() => planMeals(pantry, recipes, nights), [pantry, recipes, nights]);
   const combo = useMemo(() => useItAll(pantry, recipes, 3), [pantry, recipes]);
-  useEffect(() => setAdded(false), [plan.gaps.length]);
+  // Derived, not stored: if the list is cleared in Tare or the gaps change,
+  // the button comes back on its own.
+  const added = useMemo(() => {
+    if (plan.gaps.length === 0) return false;
+    const have = new Set(shopping.list.map((x) => normalize(x)));
+    return plan.gaps.every((g) => have.has(normalize(g)));
+  }, [plan.gaps, shopping.list]);
 
   return (
     <Screen>
@@ -103,7 +109,7 @@ export default function Plan() {
           <PrimaryButton
             title={added ? "✓ Added to your list" : `Add ${plan.gaps.length} to shopping list`}
             disabled={added}
-            onPress={() => { haptics.success(); shopping.add(plan.gaps); setAdded(true); }}
+            onPress={() => { haptics.success(); shopping.add(plan.gaps); }}
           />
         </Card>
       )}
