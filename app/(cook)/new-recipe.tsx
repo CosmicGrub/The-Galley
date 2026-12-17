@@ -1,12 +1,12 @@
 import React, { useState } from "react";
-import { Text, View, TextInput, ScrollView, Pressable } from "react-native";
+import { Text, View, TextInput, Pressable } from "react-native";
 import { useRouter } from "expo-router";
 import * as Haptics from "expo-haptics";
 import { useRecipes } from "@/components/recipes-provider";
 import { CookingMethod, Recipe } from "@/domain/types";
 import { parseIngredientLine } from "@/domain/parse";
 import { colors } from "@/theme/colors";
-import { Chip, PrimaryButton } from "@/components/ui";
+import { Chip, PrimaryButton, Screen } from "@/components/ui";
 
 const METHODS: CookingMethod[] = ["stove", "oven", "air-fryer", "microwave", "toaster-oven", "no-cook"];
 
@@ -39,7 +39,7 @@ export default function NewRecipe() {
   };
 
   return (
-    <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={{ padding: 20, gap: 12, paddingBottom: 56 }}>
+    <Screen gap={12}>
       <Text style={{ color: colors.secondaryLabel, fontSize: 15 }}>
         Add a dish you actually cook — it joins the matcher so Cook can suggest it from your fridge.
       </Text>
@@ -57,7 +57,7 @@ export default function NewRecipe() {
       <Field label="Ingredients (one per line: '200 g pasta')" value={ingredients} onChangeText={setIngredients} multiline placeholder={"200 g pasta\n2 egg\nsalt"} />
       <Field label="Steps (one per line)" value={steps} onChangeText={setSteps} multiline placeholder={"Boil pasta\nMix everything"} />
       <PrimaryButton title="Save recipe" onPress={save} disabled={!title.trim()} />
-    </ScrollView>
+    </Screen>
   );
 }
 

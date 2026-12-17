@@ -13,17 +13,21 @@
 // calls made() and hands off to /post-cook for the optional photo/rating/
 // journal-logging flow (built in a parallel step; not this file's concern).
 
-import React, { useEffect, useMemo, useState } from "react";
-import { Text, View, Pressable, ScrollView, ActivityIndicator } from "react-native";
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { Text, View, ScrollView } from "react-native";
+import Animated, {
+  SlideInLeft, SlideInRight, ReduceMotion, useAnimatedStyle, useSharedValue, withSpring, withRepeat, withTiming,
+  useReducedMotion, cancelAnimation,
+} from "react-native-reanimated";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import * as Haptics from "expo-haptics";
 import { usePantry } from "@/components/pantry-provider";
 import { useRecipes } from "@/components/recipes-provider";
 import { parseStepTimer } from "@/domain/cookjournal";
-import { colors } from "@/theme/colors";
-import { PrimaryButton } from "@/components/ui";
-
-function haptic() { if (process.env.EXPO_OS === "ios") void Haptics.selectionAsync(); }
+import { colors, gradients, shadows } from "@/theme/colors";
+import { SPRING } from "@/theme/motion";
+import { useBreakpoint } from "@/theme/layout";
+import { haptics } from "@/components/haptics";
+import { PrimaryButton, SecondaryButton, LinkText, PressableScale, Skeleton, EmptyState } from "@/components/ui";
 
 export default function CookMode() {
   const router = useRouter();
@@ -32,8 +36,10 @@ export default function CookMode() {
 
   const { recipes, ready } = useRecipes();
   const { made } = usePantry();
+  const { gutter, isWide } = useBreakpoint();
 
   const [index, setIndex] = useState(0);
+  const [dir, setDir] = useState<1 | -1>(1);
   const [finishing, setFinishing] = useState(false);
 
   const recipe = useMemo(() => recipes.find((r) => r.id === id), [recipes, id]);
@@ -43,25 +49,34 @@ export default function CookMode() {
   // whenever the id this screen is showing changes.
   useEffect(() => { setIndex(0); setFinishing(false); }, [id]);
 
-  const close = () => { haptic(); router.back(); };
+  const steps = recipe?.steps ?? [];
+  const progress = useSharedValue(0);
+  useEffect(() => {
+    progress.value = withSpring(steps.length ? (index + 1) / steps.length : 0, SPRING.settle);
+  }, [index, steps.length, progress]);
+  const bar = useAnimatedStyle(() => ({ width: `${progress.value * 100}%` }));
+
+  const close = () => { haptics.select(); router.back(); };
 
   if (!ready) {
     return (
-      <View style={{ flex: 1, backgroundColor: colors.background, alignItems: "center", justifyContent: "center" }}>
-        <ActivityIndicator color={colors.accent} />
+      <View style={{ flex: 1, backgroundColor: colors.background, padding: 24, gap: 16, justifyContent: "center" }}>
+        <Skeleton height={14} width="40%" />
+        <Skeleton height={32} />
+        <Skeleton height={32} width="80%" />
       </View>
     );
   }
 
-  const steps = recipe?.steps ?? [];
-
   if (!recipe || steps.length === 0) {
     return (
-      <View style={{ flex: 1, backgroundColor: colors.background, padding: 20, gap: 18, alignItems: "center", justifyContent: "center" }}>
-        <Text style={{ color: colors.label, fontSize: 17, textAlign: "center" }}>
-          {recipe ? "This recipe doesn't have any steps to walk through." : "Couldn't find that recipe."}
-        </Text>
-        <PrimaryButton title="Close" onPress={close} />
+      <View style={{ flex: 1, backgroundColor: colors.background, padding: 20, justifyContent: "center" }}>
+        <EmptyState
+          emoji="📖"
+          title={recipe ? "No steps to walk through" : "Couldn't find that recipe"}
+          body={recipe ? "This recipe doesn't have any steps yet." : "It may have been removed. Head back and spin again."}
+          action={<PrimaryButton title="Close" onPress={close} />}
+        />
       </View>
     );
   }
@@ -70,8 +85,8 @@ export default function CookMode() {
   const step = steps[index];
   const timerSeconds = parseStepTimer(step);
 
-  const goNext = () => { haptic(); setIndex((i) => Math.min(steps.length - 1, i + 1)); };
-  const goBack = () => { haptic(); setIndex((i) => Math.max(0, i - 1)); };
+  const goNext = () => { haptics.select(); setDir(1); setIndex((i) => Math.min(steps.length - 1, i + 1)); };
+  const goBack = () => { haptics.select(); setDir(-1); setIndex((i) => Math.max(0, i - 1)); };
 
   // Mirrors the instant "✓ I made this" button on Cook's recipe card exactly
   // (same made() call, same success haptic) — Cook Mode's last step is a
@@ -81,120 +96,150 @@ export default function CookMode() {
   const finish = () => {
     if (finishing) return;
     setFinishing(true);
-    if (process.env.EXPO_OS === "ios") void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    haptics.success();
     made(recipe);
     router.push({ pathname: "/post-cook", params: { recipeId: recipe.id } });
   };
 
+  const entering = (dir === 1 ? SlideInRight : SlideInLeft)
+    .springify().damping(18).stiffness(180).reduceMotion(ReduceMotion.System);
+
   return (
     <ScrollView
       contentInsetAdjustmentBehavior="automatic"
-      contentContainerStyle={{ flexGrow: 1, padding: 20, paddingBottom: 36, gap: 24 }}
+      contentContainerStyle={{ flexGrow: 1, padding: gutter, paddingBottom: 36, gap: 24, alignItems: "center" }}
     >
-      <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
-        <Pressable onPress={close} hitSlop={10} accessibilityRole="button" accessibilityLabel="Close cook mode">
-          <Text style={{ color: colors.secondaryLabel, fontSize: 17, fontWeight: "600" }}>✕ Close</Text>
-        </Pressable>
-        <Text style={{ color: colors.secondaryLabel, fontSize: 13, fontWeight: "700", fontVariant: ["tabular-nums"] }}>
-          Step {index + 1} of {steps.length}
-        </Text>
-      </View>
-
-      <View style={{ flex: 1, justifyContent: "center", gap: 20 }}>
-        <Text selectable style={{ color: colors.secondaryLabel, fontSize: 15, fontWeight: "700", textAlign: "center" }}>
-          {recipe.title}
-        </Text>
-        <Text selectable style={{ color: colors.label, fontSize: 26, lineHeight: 36, fontWeight: "600", textAlign: "center" }}>
-          {step}
-        </Text>
-        {timerSeconds != null && (
-          <View style={{ alignItems: "center" }}>
-            {/* Keyed on the step index so its own start/stop state resets
-                whenever the visible step changes, instead of hand-rolling a
-                reset effect. */}
-            <StepTimer key={index} seconds={timerSeconds} />
+      <View style={{ width: "100%", maxWidth: 760, flex: 1, gap: 24 }}>
+        <View style={{ gap: 12 }}>
+          <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
+            <LinkText title="✕ Close" muted onPress={close} />
+            <Text style={{ color: colors.secondaryLabel, fontSize: 13, fontWeight: "800", fontVariant: ["tabular-nums"] }}>
+              STEP {index + 1} OF {steps.length}
+            </Text>
           </View>
-        )}
-      </View>
+          <View
+            accessibilityRole="progressbar"
+            accessibilityValue={{ min: 0, max: steps.length, now: index + 1 }}
+            style={{ height: 6, borderRadius: 3, backgroundColor: colors.accentWash, overflow: "hidden" }}
+          >
+            <Animated.View style={[{ height: 6, borderRadius: 3, backgroundColor: colors.accent, experimental_backgroundImage: gradients.sunrise }, bar]} />
+          </View>
+        </View>
 
-      <View style={{ flexDirection: "row", gap: 12 }}>
-        <Pressable
-          onPress={goBack}
-          disabled={index === 0}
-          accessibilityRole="button"
-          accessibilityLabel="Previous step"
-          style={{
-            flex: 1, paddingVertical: 15, borderRadius: 14, borderCurve: "continuous",
-            borderWidth: 1, borderColor: colors.separator, alignItems: "center",
-            opacity: index === 0 ? 0.4 : 1,
-          }}
-        >
-          <Text style={{ color: colors.label, fontWeight: "700", fontSize: 16 }}>Back</Text>
-        </Pressable>
-        <View style={{ flex: 1 }}>
-          {isLast ? (
-            <PrimaryButton title="Done" onPress={finish} disabled={finishing} />
-          ) : (
-            <PrimaryButton title="Next" onPress={goNext} />
-          )}
+        <View style={{ flex: 1, justifyContent: "center", gap: 22 }}>
+          <Text selectable style={{ color: colors.accent, fontSize: 14, fontWeight: "800", textAlign: "center", textTransform: "uppercase", letterSpacing: 0.8 }}>
+            {recipe.title}
+          </Text>
+          <Animated.View key={index} entering={entering} style={{ gap: 22 }}>
+            <Text selectable style={{ color: colors.label, fontSize: isWide ? 32 : 26, lineHeight: isWide ? 44 : 36, fontWeight: "700", textAlign: "center" }}>
+              {step}
+            </Text>
+            {timerSeconds != null && (
+              <View style={{ alignItems: "center" }}>
+                {/* Keyed on the step index so its own start/stop state resets
+                    whenever the visible step changes. */}
+                <StepTimer key={index} seconds={timerSeconds} />
+              </View>
+            )}
+          </Animated.View>
+        </View>
+
+        <View style={{ flexDirection: "row", gap: 12 }}>
+          <View style={{ flex: 1 }}>
+            <SecondaryButton title="Back" onPress={goBack} disabled={index === 0} />
+          </View>
+          <View style={{ flex: 1 }}>
+            {isLast ? (
+              <PrimaryButton title="✓ Done" tone="herb" onPress={finish} disabled={finishing} />
+            ) : (
+              <PrimaryButton title="Next" onPress={goNext} />
+            )}
+          </View>
         </View>
       </View>
     </ScrollView>
   );
 }
 
-// A per-step countdown timer chip. Only rendered when parseStepTimer() found
-// a duration in the current step's text. A plain setInterval countdown is
-// enough here — there's no existing timer precedent in this codebase to
-// match, per the design spec.
+// Per-step countdown. Tracks an absolute end time instead of decrementing once
+// a second: JS timers pause when the phone locks or the app goes to the
+// background, so the old setInterval countdown fell behind real time exactly
+// when people walk away from the stove.
 function StepTimer({ seconds }: { seconds: number }) {
   const [remaining, setRemaining] = useState(seconds);
   const [running, setRunning] = useState(false);
+  const endAt = useRef<number | null>(null);
+  const reduced = useReducedMotion();
+  const pulse = useSharedValue(1);
 
   useEffect(() => {
     if (!running) return;
-    const t = setInterval(() => {
-      setRemaining((s) => (s <= 1 ? 0 : s - 1));
-    }, 1000);
+    const tick = () => {
+      const left = Math.max(0, Math.ceil(((endAt.current ?? Date.now()) - Date.now()) / 1000));
+      setRemaining(left);
+    };
+    tick();
+    const t = setInterval(tick, 250);
     return () => clearInterval(t);
   }, [running]);
 
-  // Auto-stop (and a completion buzz) once the countdown hits zero, instead
-  // of quietly ticking at 00:00.
+  // Auto-stop (and a completion buzz) once the countdown hits zero.
   useEffect(() => {
     if (running && remaining === 0) {
       setRunning(false);
-      if (process.env.EXPO_OS === "ios") void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      endAt.current = null;
+      haptics.success();
     }
   }, [running, remaining]);
 
+  useEffect(() => {
+    if (running && !reduced) {
+      pulse.value = withRepeat(withTiming(1.04, { duration: 700 }), -1, true);
+    } else {
+      cancelAnimation(pulse);
+      pulse.value = withSpring(1, SPRING.settle);
+    }
+  }, [running, reduced, pulse]);
+  const ring = useAnimatedStyle(() => ({ transform: [{ scale: pulse.value }] }));
+
   const toggle = () => {
-    haptic();
-    if (!running && remaining === 0) setRemaining(seconds); // restart after finishing
-    setRunning((r) => !r);
+    haptics.tap();
+    if (running) {
+      endAt.current = null;
+      setRunning(false);
+      return;
+    }
+    const start = remaining === 0 ? seconds : remaining; // restart after finishing
+    setRemaining(start);
+    endAt.current = Date.now() + start * 1000;
+    setRunning(true);
   };
 
   const mm = String(Math.floor(remaining / 60)).padStart(2, "0");
   const ss = String(remaining % 60).padStart(2, "0");
 
   return (
-    <Pressable
-      onPress={toggle}
-      accessibilityRole="button"
-      accessibilityLabel={`Step timer, ${mm} minutes ${ss} seconds remaining. ${running ? "Stop" : "Start"}.`}
-      style={{
-        flexDirection: "row", alignItems: "center", gap: 10, alignSelf: "center",
-        paddingHorizontal: 16, paddingVertical: 10, borderRadius: 20, borderCurve: "continuous",
-        borderWidth: 1, borderColor: colors.separator,
-        backgroundColor: running ? colors.accent : colors.card,
-      }}
-    >
-      <Text style={{ color: running ? colors.onAccent : colors.label, fontSize: 17, fontWeight: "700", fontVariant: ["tabular-nums"] }}>
-        ⏱ {mm}:{ss}
-      </Text>
-      <Text style={{ color: running ? colors.onAccent : colors.accent, fontSize: 14, fontWeight: "700" }}>
-        {running ? "Stop" : "Start"}
-      </Text>
-    </Pressable>
+    <Animated.View style={ring}>
+      <PressableScale
+        onPress={toggle}
+        accessibilityRole="button"
+        accessibilityLabel={`Step timer, ${mm} minutes ${ss} seconds remaining. ${running ? "Pause" : "Start"}.`}
+        style={{
+          flexDirection: "row", alignItems: "center", gap: 12, alignSelf: "center",
+          paddingHorizontal: 22, paddingVertical: 14, borderRadius: 999,
+          borderWidth: 1, borderColor: running ? colors.accent : colors.separator,
+          backgroundColor: running ? colors.accent : colors.card,
+          experimental_backgroundImage: running ? gradients.ember : undefined,
+          boxShadow: running ? shadows.glow : shadows.soft,
+        }}
+      >
+        <Text style={{ color: running ? colors.onAccent : colors.label, fontSize: 24, fontWeight: "800", fontVariant: ["tabular-nums"] }}>
+          ⏱ {mm}:{ss}
+        </Text>
+        <Text style={{ color: running ? colors.onAccent : colors.accent, fontSize: 15, fontWeight: "800" }}>
+          {running ? "Pause" : remaining === 0 ? "Restart" : "Start"}
+        </Text>
+      </PressableScale>
+    </Animated.View>
   );
 }

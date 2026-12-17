@@ -7,7 +7,7 @@
 // sections. See docs/superpowers/specs/2026-08-10-cook-journal-design.md
 // ("UI" — Post-cook flow).
 import React, { useState } from "react";
-import { Text, View, TextInput, ScrollView, Pressable, Image, ActivityIndicator } from "react-native";
+import { Text, View, TextInput, Pressable, Image, ActivityIndicator } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import * as Haptics from "expo-haptics";
 import * as ImagePicker from "expo-image-picker";
@@ -15,7 +15,7 @@ import * as FileSystem from "expo-file-system/legacy";
 import { useRecipes } from "@/components/recipes-provider";
 import { useJournal } from "@/components/journal-provider";
 import { colors } from "@/theme/colors";
-import { Card, Chip, PrimaryButton } from "@/components/ui";
+import { Card, Chip, PrimaryButton, Screen } from "@/components/ui";
 
 // Trailing slash matches the spec's `FileSystem.documentDirectory +
 // "plate-photos/"` construction exactly.
@@ -94,15 +94,15 @@ export default function PostCook() {
     // recipeId didn't resolve to a known recipe (e.g. stale param) — nothing
     // to log against, so there's nothing useful this screen can do but back out.
     return (
-      <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={{ padding: 20, gap: 12 }}>
+      <Screen gap={12}>
         <Text style={{ color: colors.secondaryLabel, fontSize: 16 }}>Recipe not found.</Text>
         <PrimaryButton title="Close" onPress={() => router.dismissTo("/(cook)")} />
-      </ScrollView>
+      </Screen>
     );
   }
 
   return (
-    <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={{ padding: 20, gap: 16, paddingBottom: 48 }}>
+    <Screen gap={16}>
       <Text selectable style={{ fontSize: 22, fontWeight: "800", color: colors.label }}>{recipe.title}</Text>
 
       {step === "photo" ? (
@@ -161,7 +161,7 @@ export default function PostCook() {
           </Pressable>
         </>
       )}
-    </ScrollView>
+    </Screen>
   );
 }
 

@@ -1,10 +1,10 @@
 import React, { useState } from "react";
-import { Text, TextInput, ScrollView, View } from "react-native";
+import { Text, TextInput, View } from "react-native";
 import * as Haptics from "expo-haptics";
 import { useShield } from "@/components/shield-provider";
 import { checkLabelText, ShieldStatus, ShieldVerdict } from "@/domain/shield";
 import { colors } from "@/theme/colors";
-import { Card, PrimaryButton } from "@/components/ui";
+import { Card, PrimaryButton, Screen } from "@/components/ui";
 
 // Same three-state palette as the Cook screen's ShieldBadge (colors.danger
 // distinguishes "avoid" from "caution" instead of sharing warn's amber).
@@ -25,7 +25,7 @@ export default function LabelCheck() {
   };
 
   return (
-    <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={{ padding: 20, gap: 12, paddingBottom: 48 }}>
+    <Screen gap={12}>
       <Text style={{ color: colors.secondaryLabel, fontSize: 15 }}>
         Paste a packaged-food ingredient list and check it against your shield, independent of
         any recipe.
@@ -60,7 +60,7 @@ export default function LabelCheck() {
           )}
         </Card>
       )}
-    </ScrollView>
+    </Screen>
   );
 }
 

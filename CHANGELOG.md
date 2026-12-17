@@ -37,6 +37,13 @@ Verified in-repo: **`tsc --noEmit` 0 errors · engine 101/101 tests · Metro bun
 - **Plan**: segmented nights; numbered night badges; "Use it all" as a herb hero card; shopping gaps as chips with an "added" confirmation.
 - **Tare**: gradient running-total hero; **remove a cart line by tapping it**; "Start over"; remembers last price per store and offers it as the placeholder; price memory lookup is debounced.
 - **Kitchen**: segmented Ripe/Swap; empty state for unknown produce; cards stagger in a grid.
+- **Cook Mode**: spring progress bar, steps slide in from the direction you're moving, larger type on tablets, a glowing pulsing timer pill and a herb-green "Done".
+- **Allergen Shield**: allergen cards in a responsive grid that tint when active; Caution/Avoid and Warn/Block are segmented controls; removable custom rules have proper screen-reader labels.
+- **Cook History**: photo-or-placeholder cards in a 2-column grid with a staggered entrance, skeleton loading and a real empty state.
+- Add recipe, post-cook and label check use the shared `Screen` (responsive width, keyboard-safe taps).
+
+### Fixed — Cook Mode timer
+- The step countdown decremented once per JS interval, so it **froze while the phone was locked or the app was in the background** and fell behind real time. It now counts down to an absolute end time and stays accurate; pause/resume keeps the remaining time.
 
 ---
 

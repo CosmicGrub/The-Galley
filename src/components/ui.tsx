@@ -155,9 +155,11 @@ export function SecondaryButton({ title, onPress, disabled }: { title: string; o
 }
 
 /** Inline accent link ("History →"). */
-export function LinkText({ title, onPress, muted }: { title: string; onPress?: () => void; muted?: boolean }) {
+export function LinkText({ title, onPress, muted, accessibilityLabel }: {
+  title: string; onPress?: () => void; muted?: boolean; accessibilityLabel?: string;
+}) {
   return (
-    <PressableScale onPress={onPress} accessibilityRole="button" accessibilityLabel={title} hitSlop={8} style={{ paddingVertical: 6 }}>
+    <PressableScale onPress={onPress} accessibilityRole="button" accessibilityLabel={accessibilityLabel ?? title} hitSlop={8} style={{ paddingVertical: 6 }}>
       <Text style={{ color: muted ? colors.secondaryLabel : colors.accent, fontWeight: "700", fontSize: 15 }}>{title}</Text>
     </PressableScale>
   );

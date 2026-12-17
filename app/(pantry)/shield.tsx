@@ -1,16 +1,15 @@
 import React, { useState } from "react";
-import { Text, TextInput, ScrollView, View, Pressable } from "react-native";
-import Animated, { LinearTransition, FadeIn } from "react-native-reanimated";
-import * as Haptics from "expo-haptics";
+import { Text, TextInput, View } from "react-native";
+import Animated from "react-native-reanimated";
 import { useShield } from "@/components/shield-provider";
 import { ALLERGEN_LABEL } from "@/data/allergens";
 import { AllergenId, Severity } from "@/domain/shield";
 import { colors } from "@/theme/colors";
-import { Card, Chip, PrimaryButton } from "@/components/ui";
+import { enterItem, fadeIn, fadeOut, layout } from "@/theme/motion";
+import { haptics } from "@/components/haptics";
+import { Card, Chip, PrimaryButton, Screen, Grid, Segmented, SectionLabel, LinkText } from "@/components/ui";
 
 const ALLERGEN_IDS = Object.keys(ALLERGEN_LABEL) as AllergenId[];
-
-function haptic() { if (process.env.EXPO_OS === "ios") void Haptics.selectionAsync(); }
 
 export default function Shield() {
   const { profile, toggleAvoid, setSeverity, addCustomRule, removeCustomRule } = useShield();
@@ -20,42 +19,50 @@ export default function Shield() {
   const addRule = () => {
     const t = term.trim();
     if (!t) return;
-    haptic();
+    haptics.select();
     addCustomRule({ term: t, action });
     setTerm("");
     setAction("warn");
   };
 
   return (
-    <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={{ padding: 20, gap: 12, paddingBottom: 48 }}>
+    <Screen gap={12}>
       <Text style={{ color: colors.secondaryLabel, fontSize: 15 }}>
         Recipes matching what you avoid get filtered or badged in Cook. "Avoid" excludes a
         recipe outright; "Caution" still shows it, flagged.
       </Text>
 
-      <Text style={sectionStyle}>Allergens</Text>
-      <Animated.View layout={LinearTransition} style={{ gap: 8 }}>
-        {ALLERGEN_IDS.map((id) => {
+      <SectionLabel>Allergens{profile.avoid.length ? ` · avoiding ${profile.avoid.length}` : ""}</SectionLabel>
+      <Grid max={2} gap={10}>
+        {ALLERGEN_IDS.map((id, i) => {
           const active = profile.avoid.includes(id);
           const severity: Severity = profile.severities[id] ?? "avoid";
           return (
-            <Card key={id} style={{ padding: 14 }}>
-              <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
-                <Text style={{ color: colors.label, fontSize: 16, fontWeight: "600" }}>{ALLERGEN_LABEL[id]}</Text>
-                <Chip label={active ? "Avoiding" : "Not avoiding"} tone={active ? "accent" : "default"} onPress={() => { haptic(); toggleAvoid(id); }} />
+            <Animated.View key={id} entering={enterItem(i)} layout={layout}>
+            <Card style={{ padding: 14, gap: 10, borderColor: active ? colors.accent : undefined, backgroundColor: active ? colors.accentWash : undefined }}>
+              <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+                <Text style={{ color: colors.label, fontSize: 16, fontWeight: "700", flex: 1 }}>{ALLERGEN_LABEL[id]}</Text>
+                <Chip label={active ? "🛡 Avoiding" : "Not avoiding"} selected={active}
+                  accessibilityLabel={`${ALLERGEN_LABEL[id]}: ${active ? "avoiding" : "not avoiding"}`}
+                  onPress={() => toggleAvoid(id)} />
               </View>
               {active && (
-                <Animated.View entering={FadeIn} style={{ flexDirection: "row", gap: 8, marginTop: 10 }}>
-                  <Chip label="Caution" tone={severity === "caution" ? "warn" : "default"} onPress={() => { haptic(); setSeverity(id, "caution"); }} />
-                  <Chip label="Avoid" tone={severity === "avoid" ? "accent" : "default"} onPress={() => { haptic(); setSeverity(id, undefined); }} />
+                <Animated.View entering={fadeIn} exiting={fadeOut}>
+                  <Segmented
+                    accessibilityLabel={`${ALLERGEN_LABEL[id]} severity`}
+                    options={[{ label: "Caution (flag it)", value: "caution" }, { label: "Avoid (hide it)", value: "avoid" }]}
+                    value={severity}
+                    onChange={(v) => setSeverity(id, v === "caution" ? "caution" : undefined)}
+                  />
                 </Animated.View>
               )}
             </Card>
+            </Animated.View>
           );
         })}
-      </Animated.View>
+      </Grid>
 
-      <Text style={sectionStyle}>Custom rules</Text>
+      <SectionLabel>Custom rules</SectionLabel>
       <Text style={{ color: colors.secondaryLabel, fontSize: 13 }}>
         Match a specific ingredient, brand, or additive not covered above. "Block" behaves like
         avoid; "Warn" behaves like caution.
@@ -71,32 +78,32 @@ export default function Shield() {
           returnKeyType="done"
         />
       </View>
-      <View style={{ flexDirection: "row", gap: 8 }}>
-        <Chip label="Warn" tone={action === "warn" ? "warn" : "default"} onPress={() => setAction("warn")} />
-        <Chip label="Block" tone={action === "block" ? "accent" : "default"} onPress={() => setAction("block")} />
-      </View>
+      <Segmented
+        accessibilityLabel="Rule action"
+        options={[{ label: "Warn", value: "warn" }, { label: "Block", value: "block" }]}
+        value={action}
+        onChange={(v) => setAction(v as "warn" | "block")}
+      />
       <PrimaryButton title="Add rule" onPress={addRule} disabled={!term.trim()} />
 
       {profile.customRules.length > 0 && (
-        <Animated.View layout={LinearTransition} style={{ marginTop: 6 }}>
+        <Animated.View layout={layout} style={{ marginTop: 6 }}>
           {profile.customRules.map((rule, i) => (
-            <Animated.View key={`${rule.term}-${i}`} entering={FadeIn}
+            <Animated.View key={`${rule.term}-${i}`} entering={fadeIn} exiting={fadeOut} layout={layout}
               style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center",
                 paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: colors.separator }}>
               <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
                 <Text selectable style={{ color: colors.label, fontSize: 16 }}>{rule.term}</Text>
                 <Chip label={rule.action} tone={rule.action === "block" ? "accent" : "warn"} />
               </View>
-              <Pressable onPress={() => { haptic(); removeCustomRule(i); }} hitSlop={8}>
-                <Text style={{ color: colors.secondaryLabel, fontSize: 16 }}>✕</Text>
-              </Pressable>
+              <LinkText title="✕" muted accessibilityLabel={`Remove rule ${rule.term}`} onPress={() => { haptics.select(); removeCustomRule(i); }} />
             </Animated.View>
           ))}
         </Animated.View>
       )}
-    </ScrollView>
+    </Screen>
   );
 }
 
 const inputStyle = { backgroundColor: colors.card, borderWidth: 1, borderColor: colors.separator, borderRadius: 12, borderCurve: "continuous" as const, padding: 14, fontSize: 16, color: colors.label };
-const sectionStyle = { marginTop: 14, fontSize: 13, fontWeight: "700" as const, color: colors.secondaryLabel, textTransform: "uppercase" as const, letterSpacing: 0.5 };
+
