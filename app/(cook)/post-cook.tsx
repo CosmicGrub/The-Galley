@@ -119,12 +119,8 @@ export default function PostCook() {
               </View>
             )}
             <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10, justifyContent: "center" }}>
-              <Pressable onPress={() => { haptic(); void pick("camera"); }} disabled={busy}>
-                <Chip label="Take photo" />
-              </Pressable>
-              <Pressable onPress={() => { haptic(); void pick("library"); }} disabled={busy}>
-                <Chip label="Choose from library" />
-              </Pressable>
+              <Chip label={busy ? "Working…" : "Take photo"} onPress={() => { if (busy) return; haptic(); void pick("camera"); }} />
+              <Chip label="Choose from library" onPress={() => { if (busy) return; haptic(); void pick("library"); }} />
             </View>
           </Card>
           <PrimaryButton title="Continue" onPress={() => { haptic(); setStep("rating"); }} />

@@ -42,18 +42,12 @@ export default function Shield() {
             <Card key={id} style={{ padding: 14 }}>
               <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
                 <Text style={{ color: colors.label, fontSize: 16, fontWeight: "600" }}>{ALLERGEN_LABEL[id]}</Text>
-                <Pressable onPress={() => { haptic(); toggleAvoid(id); }}>
-                  <Chip label={active ? "Avoiding" : "Not avoiding"} tone={active ? "accent" : "default"} />
-                </Pressable>
+                <Chip label={active ? "Avoiding" : "Not avoiding"} tone={active ? "accent" : "default"} onPress={() => { haptic(); toggleAvoid(id); }} />
               </View>
               {active && (
                 <Animated.View entering={FadeIn} style={{ flexDirection: "row", gap: 8, marginTop: 10 }}>
-                  <Pressable onPress={() => { haptic(); setSeverity(id, "caution"); }}>
-                    <Chip label="Caution" tone={severity === "caution" ? "warn" : "default"} />
-                  </Pressable>
-                  <Pressable onPress={() => { haptic(); setSeverity(id, undefined); }}>
-                    <Chip label="Avoid" tone={severity === "avoid" ? "accent" : "default"} />
-                  </Pressable>
+                  <Chip label="Caution" tone={severity === "caution" ? "warn" : "default"} onPress={() => { haptic(); setSeverity(id, "caution"); }} />
+                  <Chip label="Avoid" tone={severity === "avoid" ? "accent" : "default"} onPress={() => { haptic(); setSeverity(id, undefined); }} />
                 </Animated.View>
               )}
             </Card>
@@ -78,12 +72,8 @@ export default function Shield() {
         />
       </View>
       <View style={{ flexDirection: "row", gap: 8 }}>
-        <Pressable onPress={() => setAction("warn")}>
-          <Chip label="Warn" tone={action === "warn" ? "warn" : "default"} />
-        </Pressable>
-        <Pressable onPress={() => setAction("block")}>
-          <Chip label="Block" tone={action === "block" ? "accent" : "default"} />
-        </Pressable>
+        <Chip label="Warn" tone={action === "warn" ? "warn" : "default"} onPress={() => setAction("warn")} />
+        <Chip label="Block" tone={action === "block" ? "accent" : "default"} onPress={() => setAction("block")} />
       </View>
       <PrimaryButton title="Add rule" onPress={addRule} disabled={!term.trim()} />
 

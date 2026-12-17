@@ -1,71 +1,399 @@
-import React from "react";
-import { Text, Pressable, View, ViewStyle } from "react-native";
-import { colors } from "@/theme/colors";
+import React, { useEffect } from "react";
+import {
+  Text, Pressable, View, ViewStyle, ScrollView, ActivityIndicator, StyleProp, PressableProps,
+} from "react-native";
+import Animated, {
+  useSharedValue, useAnimatedStyle, withSpring, withRepeat, withTiming, useReducedMotion,
+  Easing, ReduceMotion,
+} from "react-native-reanimated";
+import { colors, gradients, shadows } from "@/theme/colors";
+import { SPRING, enterChip, exitChip } from "@/theme/motion";
+import { useBreakpoint } from "@/theme/layout";
+import { haptics } from "@/components/haptics";
 
-export function Chip({ label, onPress, tone = "default" }:
-  { label: string; onPress?: () => void; tone?: "default" | "accent" | "warn" }) {
-  const bg = tone === "accent" ? colors.accent : tone === "warn" ? colors.warn : colors.card;
-  const fg = tone === "default" ? colors.label : colors.onAccent;
+const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
+
+// ---------------------------------------------------------------------------
+// PressableScale — the base of every tappable surface. Spring-scales on press
+// on the UI thread (smooth at 120 Hz), honours Reduce Motion.
+// ---------------------------------------------------------------------------
+type PressableScaleProps = Omit<PressableProps, "style"> & {
+  style?: StyleProp<ViewStyle>;
+  scaleTo?: number;
+};
+
+export function PressableScale({ style, scaleTo = 0.96, onPressIn, onPressOut, disabled, children, ...rest }: PressableScaleProps) {
+  const scale = useSharedValue(1);
+  const animated = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
   return (
-    <Pressable
-      onPress={onPress}
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      style={({ pressed }) => ({
-        paddingHorizontal: 14,
-        paddingVertical: 9,
-        borderRadius: 20,
-        borderCurve: "continuous",
-        borderWidth: 1,
-        borderColor: colors.separator,
-        backgroundColor: bg,
-        opacity: pressed ? 0.8 : 1,
-      })}
+    <AnimatedPressable
+      {...rest}
+      disabled={disabled}
+      onPressIn={(e) => { scale.value = withSpring(scaleTo, SPRING.press); onPressIn?.(e); }}
+      onPressOut={(e) => { scale.value = withSpring(1, SPRING.settle); onPressOut?.(e); }}
+      style={[style, animated]}
     >
-      <Text style={{ color: fg, fontSize: 14, fontWeight: "600" }}>{label}</Text>
-    </Pressable>
+      {children}
+    </AnimatedPressable>
   );
 }
 
-export function PrimaryButton({ title, onPress, disabled }:
-  { title: string; onPress?: () => void; disabled?: boolean }) {
+// ---------------------------------------------------------------------------
+// Chip. Pass `onPress` to make it interactive; without it, it is a plain View.
+// (Before 0.6.0 the Chip always rendered its own Pressable, which swallowed
+// taps whenever a screen wrapped it in another Pressable — filters, Shield
+// toggles, unit pickers and Tare's Add all silently did nothing.)
+// ---------------------------------------------------------------------------
+export type ChipTone = "default" | "accent" | "warn" | "good" | "danger" | "soft";
+
+const CHIP_TONES: Record<ChipTone, { bg: string | object; fg: string | object; border: string | object }> = {
+  default: { bg: colors.card, fg: colors.label, border: colors.separator },
+  soft: { bg: colors.accentWash, fg: colors.accent, border: "transparent" },
+  accent: { bg: colors.accent, fg: colors.onAccent, border: colors.accent },
+  warn: { bg: colors.warn, fg: colors.onAccent, border: colors.warn },
+  good: { bg: colors.good, fg: colors.onAccent, border: colors.good },
+  danger: { bg: colors.danger, fg: colors.onAccent, border: colors.danger },
+};
+
+export function Chip({ label, onPress, onLongPress, tone = "default", selected, animated, accessibilityLabel }: {
+  label: string;
+  onPress?: () => void;
+  onLongPress?: () => void;
+  tone?: ChipTone;
+  selected?: boolean;
+  /** Animate in/out when the chip mounts/unmounts (lists of pantry items etc). */
+  animated?: boolean;
+  accessibilityLabel?: string;
+}) {
+  const t = CHIP_TONES[selected ? "accent" : tone];
+  const style: ViewStyle = {
+    paddingHorizontal: 14,
+    paddingVertical: 9,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: t.border as string,
+    backgroundColor: t.bg as string,
+    boxShadow: selected ? shadows.glow : undefined,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+  };
+  const text = <Text style={{ color: t.fg as string, fontSize: 14, fontWeight: "600" }}>{label}</Text>;
+  const motion = animated ? { entering: enterChip, exiting: exitChip } : {};
+
+  if (!onPress && !onLongPress) {
+    return <Animated.View {...motion} style={style}>{text}</Animated.View>;
+  }
   return (
-    <Pressable
+    <Animated.View {...motion}>
+      <PressableScale
+        onPress={() => { haptics.select(); onPress?.(); }}
+        onLongPress={onLongPress}
+        accessibilityRole="button"
+        accessibilityLabel={accessibilityLabel ?? label}
+        accessibilityState={selected !== undefined ? { selected } : undefined}
+        hitSlop={4}
+        style={style}
+      >
+        {text}
+      </PressableScale>
+    </Animated.View>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Buttons
+// ---------------------------------------------------------------------------
+export function PrimaryButton({ title, onPress, disabled, loading, tone = "ember" }: {
+  title: string; onPress?: () => void; disabled?: boolean; loading?: boolean; tone?: "ember" | "herb";
+}) {
+  const off = disabled || loading;
+  return (
+    <PressableScale
+      onPress={onPress}
+      disabled={off}
+      accessibilityRole="button"
+      accessibilityLabel={title}
+      accessibilityState={{ disabled: !!off, busy: !!loading }}
+      style={{
+        experimental_backgroundImage: tone === "herb" ? gradients.herb : gradients.ember,
+        backgroundColor: tone === "herb" ? colors.good : colors.accent,
+        paddingVertical: 15,
+        paddingHorizontal: 18,
+        borderRadius: 16,
+        borderCurve: "continuous",
+        alignItems: "center",
+        justifyContent: "center",
+        minHeight: 52,
+        opacity: off ? 0.45 : 1,
+        boxShadow: off ? undefined : shadows.glow,
+      }}
+    >
+      {loading
+        ? <ActivityIndicator color={colors.onAccent} />
+        : <Text style={{ color: colors.onAccent, fontWeight: "800", fontSize: 16, letterSpacing: 0.2 }}>{title}</Text>}
+    </PressableScale>
+  );
+}
+
+export function SecondaryButton({ title, onPress, disabled }: { title: string; onPress?: () => void; disabled?: boolean }) {
+  return (
+    <PressableScale
       onPress={onPress}
       disabled={disabled}
       accessibilityRole="button"
       accessibilityLabel={title}
-      style={({ pressed }) => ({
-        backgroundColor: colors.accent,
-        paddingVertical: 15,
-        borderRadius: 14,
-        borderCurve: "continuous",
-        alignItems: "center",
-        opacity: disabled ? 0.4 : pressed ? 0.85 : 1,
-      })}
+      style={{
+        paddingVertical: 15, paddingHorizontal: 18, borderRadius: 16, borderCurve: "continuous",
+        borderWidth: 1, borderColor: colors.separator, backgroundColor: colors.card,
+        alignItems: "center", justifyContent: "center", minHeight: 52, opacity: disabled ? 0.45 : 1,
+      }}
     >
-      <Text style={{ color: colors.onAccent, fontWeight: "700", fontSize: 16 }}>{title}</Text>
-    </Pressable>
+      <Text style={{ color: colors.label, fontWeight: "700", fontSize: 16 }}>{title}</Text>
+    </PressableScale>
   );
 }
 
-export function Card({ children, style }: { children: React.ReactNode; style?: ViewStyle }) {
+/** Inline accent link ("History →"). */
+export function LinkText({ title, onPress, muted }: { title: string; onPress?: () => void; muted?: boolean }) {
+  return (
+    <PressableScale onPress={onPress} accessibilityRole="button" accessibilityLabel={title} hitSlop={8} style={{ paddingVertical: 6 }}>
+      <Text style={{ color: muted ? colors.secondaryLabel : colors.accent, fontWeight: "700", fontSize: 15 }}>{title}</Text>
+    </PressableScale>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Surfaces
+// ---------------------------------------------------------------------------
+export function Card({ children, style }: { children: React.ReactNode; style?: StyleProp<ViewStyle> }) {
   return (
     <View
       style={[
         {
           backgroundColor: colors.card,
-          borderRadius: 16,
+          borderRadius: 20,
           borderCurve: "continuous",
           padding: 18,
           borderWidth: 1,
           borderColor: colors.separator,
-          boxShadow: "0 1px 3px rgba(0,0,0,0.06)",
+          boxShadow: shadows.soft,
         },
         style,
       ]}
     >
       {children}
     </View>
+  );
+}
+
+/** Gradient-banded card for the one thing that matters on a screen. */
+export function HeroCard({ header, children, tone = "ember" }: {
+  header: React.ReactNode; children?: React.ReactNode; tone?: "ember" | "sunrise" | "herb";
+}) {
+  return (
+    <View style={{
+      backgroundColor: colors.card, borderRadius: 24, borderCurve: "continuous", overflow: "hidden",
+      borderWidth: 1, borderColor: colors.separator, boxShadow: shadows.lifted,
+    }}>
+      <View style={{
+        experimental_backgroundImage: `${gradients.sheen}, ${gradients[tone]}`,
+        backgroundColor: tone === "herb" ? colors.good : colors.accent,
+        padding: 20, gap: 10,
+      }}>
+        {header}
+      </View>
+      {children ? <View style={{ padding: 20 }}>{children}</View> : null}
+    </View>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Layout
+// ---------------------------------------------------------------------------
+/**
+ * Root scroll container for a tab screen: native safe-area insets, centred
+ * readable column with a max width per breakpoint (phones → tablets → desktop
+ * web), and taps that land while the keyboard is up (previously the first tap
+ * on "Add" only dismissed the keyboard).
+ */
+export function Screen({ children, gap = 14 }: { children: React.ReactNode; gap?: number }) {
+  const { gutter, maxWidth } = useBreakpoint();
+  return (
+    <ScrollView
+      contentInsetAdjustmentBehavior="automatic"
+      keyboardShouldPersistTaps="handled"
+      keyboardDismissMode="on-drag"
+      contentContainerStyle={{ paddingHorizontal: gutter, paddingTop: 8, paddingBottom: 72, alignItems: "center" }}
+    >
+      <View style={{ width: "100%", maxWidth, gap }}>{children}</View>
+    </ScrollView>
+  );
+}
+
+/** Two columns on medium/expanded widths, stacked on phones. */
+export function Columns({ left, right, leftWidth = 0.42, gap = 20 }: {
+  left: React.ReactNode; right: React.ReactNode; leftWidth?: number; gap?: number;
+}) {
+  const { isWide } = useBreakpoint();
+  if (!isWide) return <View style={{ gap: 14 }}>{left}{right}</View>;
+  return (
+    <View style={{ flexDirection: "row", gap, alignItems: "flex-start" }}>
+      <View style={{ flex: leftWidth, gap: 14 }}>{left}</View>
+      <View style={{ flex: 1 - leftWidth, gap: 14 }}>{right}</View>
+    </View>
+  );
+}
+
+/** Responsive grid: 1 column on phones, 2 on medium, 3 on expanded. */
+export function Grid({ children, gap = 14, max = 3 }: { children: React.ReactNode; gap?: number; max?: number }) {
+  const { bp } = useBreakpoint();
+  const cols = Math.min(max, bp === "expanded" ? 3 : bp === "medium" ? 2 : 1);
+  const items = React.Children.toArray(children);
+  if (cols === 1) return <View style={{ gap }}>{items}</View>;
+  return (
+    <View style={{ flexDirection: "row", flexWrap: "wrap", gap }}>
+      {items.map((c, i) => (
+        <View key={i} style={{ width: `${100 / cols - 2}%`, flexGrow: 1 }}>{c}</View>
+      ))}
+    </View>
+  );
+}
+
+export function SectionLabel({ children }: { children: React.ReactNode }) {
+  return (
+    <Text style={{
+      marginTop: 10, fontSize: 13, fontWeight: "800", color: colors.secondaryLabel,
+      textTransform: "uppercase", letterSpacing: 0.7,
+    }}>
+      {children}
+    </Text>
+  );
+}
+
+/** Segmented control (pill track + sliding thumb). */
+export function Segmented<T extends string | number>({ options, value, onChange, accessibilityLabel }: {
+  options: { label: string; value: T }[]; value: T; onChange: (v: T) => void; accessibilityLabel?: string;
+}) {
+  const index = Math.max(0, options.findIndex((o) => o.value === value));
+  const x = useSharedValue(index);
+  const [w, setW] = React.useState(0);
+  useEffect(() => { x.value = withSpring(index, SPRING.settle); }, [index, x]);
+  const seg = w / options.length;
+  const thumb = useAnimatedStyle(() => ({ transform: [{ translateX: x.value * seg }] }));
+  return (
+    <View
+      accessibilityRole="tablist"
+      accessibilityLabel={accessibilityLabel}
+      onLayout={(e) => setW(e.nativeEvent.layout.width - 8)}
+      style={{
+        flexDirection: "row", backgroundColor: colors.card, borderRadius: 14, borderCurve: "continuous",
+        padding: 4, borderWidth: 1, borderColor: colors.separator,
+      }}
+    >
+      {w > 0 && (
+        <Animated.View
+          pointerEvents="none"
+          style={[{
+            position: "absolute", top: 4, bottom: 4, left: 4, width: seg, borderRadius: 10, borderCurve: "continuous",
+            backgroundColor: colors.accent, experimental_backgroundImage: gradients.ember, boxShadow: shadows.glow,
+          }, thumb]}
+        />
+      )}
+      {options.map((o) => {
+        const active = o.value === value;
+        return (
+          <Pressable
+            key={String(o.value)}
+            onPress={() => { haptics.select(); onChange(o.value); }}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: active }}
+            style={{ flex: 1, paddingVertical: 9, alignItems: "center" }}
+          >
+            <Text style={{ fontWeight: "700", fontSize: 14, color: active ? colors.onAccent : colors.label, fontVariant: ["tabular-nums"] }}>
+              {o.label}
+            </Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
+export function Stepper({ value, min, max, onChange, label = "servings" }: {
+  value: number; min: number; max: number; onChange: (v: number) => void; label?: string;
+}) {
+  return (
+    <View
+      accessibilityRole="adjustable"
+      accessibilityLabel={`${value} ${label}`}
+      accessibilityActions={[{ name: "increment" }, { name: "decrement" }]}
+      onAccessibilityAction={(e) => {
+        if (e.nativeEvent.actionName === "increment") onChange(Math.min(max, value + 1));
+        if (e.nativeEvent.actionName === "decrement") onChange(Math.max(min, value - 1));
+      }}
+      style={{
+        flexDirection: "row", alignItems: "center", gap: 4, borderRadius: 999,
+        paddingHorizontal: 4, paddingVertical: 4, backgroundColor: colors.accentWash,
+      }}
+    >
+      <PressableScale onPress={() => { haptics.select(); onChange(Math.max(min, value - 1)); }} hitSlop={8}
+        disabled={value <= min} style={stepBtn}>
+        <Text style={{ fontSize: 18, color: colors.accent, fontWeight: "800" }}>−</Text>
+      </PressableScale>
+      <Text style={{ fontSize: 16, fontWeight: "800", color: colors.label, fontVariant: ["tabular-nums"], minWidth: 24, textAlign: "center" }}>{value}</Text>
+      <PressableScale onPress={() => { haptics.select(); onChange(Math.min(max, value + 1)); }} hitSlop={8}
+        disabled={value >= max} style={stepBtn}>
+        <Text style={{ fontSize: 18, color: colors.accent, fontWeight: "800" }}>+</Text>
+      </PressableScale>
+    </View>
+  );
+}
+const stepBtn: ViewStyle = { width: 32, height: 32, borderRadius: 16, alignItems: "center", justifyContent: "center", backgroundColor: colors.card };
+
+// ---------------------------------------------------------------------------
+// Feedback states
+// ---------------------------------------------------------------------------
+/** Pulsing placeholder block. Static when Reduce Motion is on. */
+export function Skeleton({ height = 16, width = "100%", radius = 10 }: { height?: number; width?: number | `${number}%`; radius?: number }) {
+  const reduced = useReducedMotion();
+  const o = useSharedValue(0.55);
+  useEffect(() => {
+    if (reduced) return;
+    o.value = withRepeat(withTiming(1, { duration: 750, easing: Easing.inOut(Easing.quad), reduceMotion: ReduceMotion.System }), -1, true);
+  }, [reduced, o]);
+  const s = useAnimatedStyle(() => ({ opacity: o.value }));
+  return <Animated.View style={[{ height, width, borderRadius: radius, backgroundColor: colors.separator }, s]} />;
+}
+
+export function SkeletonCard({ lines = 4 }: { lines?: number }) {
+  return (
+    <Card style={{ gap: 12 }}>
+      <Skeleton height={26} width="70%" />
+      <View style={{ flexDirection: "row", gap: 8 }}>
+        <Skeleton height={30} width={72} radius={999} />
+        <Skeleton height={30} width={88} radius={999} />
+        <Skeleton height={30} width={64} radius={999} />
+      </View>
+      {Array.from({ length: lines }, (_, i) => <Skeleton key={i} width={`${90 - i * 9}%`} />)}
+    </Card>
+  );
+}
+
+export function EmptyState({ emoji, title, body, action }: {
+  emoji: string; title: string; body: string; action?: React.ReactNode;
+}) {
+  return (
+    <Card style={{ alignItems: "center", paddingVertical: 32, gap: 8 }}>
+      <View style={{
+        width: 64, height: 64, borderRadius: 32, alignItems: "center", justifyContent: "center",
+        backgroundColor: colors.accentWash,
+      }}>
+        <Text style={{ fontSize: 30 }}>{emoji}</Text>
+      </View>
+      <Text style={{ fontSize: 18, fontWeight: "800", color: colors.label, textAlign: "center" }}>{title}</Text>
+      <Text selectable style={{ fontSize: 15, lineHeight: 22, color: colors.secondaryLabel, textAlign: "center", maxWidth: 420 }}>{body}</Text>
+      {action ? <View style={{ marginTop: 8, alignSelf: "stretch" }}>{action}</View> : null}
+    </Card>
   );
 }

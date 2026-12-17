@@ -51,9 +51,7 @@ export default function NewRecipe() {
       <Text style={lbl}>Method</Text>
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
         {METHODS.map((m) => (
-          <Pressable key={m} onPress={() => setMethods((c) => c.includes(m) ? c.filter((x) => x !== m) : [...c, m])}>
-            <Chip label={m} tone={methods.includes(m) ? "accent" : "default"} />
-          </Pressable>
+          <Chip key={m} label={m} tone={methods.includes(m) ? "accent" : "default"} onPress={() => setMethods((c) => c.includes(m) ? c.filter((x) => x !== m) : [...c, m])} />
         ))}
       </View>
       <Field label="Ingredients (one per line: '200 g pasta')" value={ingredients} onChangeText={setIngredients} multiline placeholder={"200 g pasta\n2 egg\nsalt"} />

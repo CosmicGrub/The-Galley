@@ -1,7 +1,6 @@
-import React, { useMemo, useState } from "react";
-import { Text, ScrollView, View, Pressable, ActivityIndicator, Modal } from "react-native";
-import Animated, { FadeInDown, FadeIn, LinearTransition } from "react-native-reanimated";
-import * as Haptics from "expo-haptics";
+import React, { useEffect, useMemo, useState } from "react";
+import { Text, View, Pressable, Modal } from "react-native";
+import Animated, { useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
 import { usePantry } from "@/components/pantry-provider";
 import { useRecipes } from "@/components/recipes-provider";
 import { useShopping } from "@/components/shopping-provider";
@@ -11,7 +10,13 @@ import { scaleRecipe } from "@/domain/convert";
 import { CookingMethod, Recipe, RecipeFilter } from "@/domain/types";
 import { ShieldStatus } from "@/domain/shield";
 import { colors } from "@/theme/colors";
-import { Card, PrimaryButton, Chip } from "@/components/ui";
+import { SPRING, enterHero, enterItem, fadeIn, fadeOut, layout } from "@/theme/motion";
+import { useBreakpoint } from "@/theme/layout";
+import { haptics } from "@/components/haptics";
+import {
+  Card, PrimaryButton, SecondaryButton, Chip, Screen, Columns, Grid, SectionLabel, LinkText,
+  Segmented, Stepper, Skeleton, SkeletonCard, EmptyState, HeroCard, PressableScale,
+} from "@/components/ui";
 import { Link, useRouter } from "expo-router";
 
 const DIETS = ["vegetarian", "vegan"] as const;
@@ -24,14 +29,13 @@ const METHODS: { label: string; v: CookingMethod }[] = [
   { label: "Toaster oven", v: "toaster-oven" }, { label: "No-cook", v: "no-cook" },
 ];
 
-function haptic() { if (process.env.EXPO_OS === "ios") void Haptics.selectionAsync(); }
-
 export default function Cook() {
   const router = useRouter();
   const { pantry, ready, made, undoMade, canUndo } = usePantry();
   const { recipes } = useRecipes();
   const shopping = useShopping();
   const { verdict } = useShield();
+  const { isWide } = useBreakpoint();
 
   const [spin, setSpin] = useState(0);
   const [diets, setDiets] = useState<string[]>([]);
@@ -58,202 +62,226 @@ export default function Cook() {
   const makeable = useMemo(() => makeableNow(shielded), [shielded]);
   const almost = useMemo(() => almostMakeable(shielded, 1), [shielded]);
   const pick = pickOne(makeable.length ? makeable : shielded, spin);
+  const activeFilters = diets.length + methods.length + (maxMinutes ? 1 : 0);
 
-  const toggle = <T,>(arr: T[], v: T, set: (x: T[]) => void) => {
-    haptic();
+  const toggle = <T,>(arr: T[], v: T, set: (x: T[]) => void) =>
     set(arr.includes(v) ? arr.filter((x) => x !== v) : [...arr, v]);
-  };
+  const respin = () => { haptics.thud(); setServings(null); setSpin((x) => x + 1); };
 
   if (!ready)
     return (
-      <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={{ padding: 20 }}>
-        <ActivityIndicator color={colors.accent} />
-      </ScrollView>
+      <Screen>
+        <View style={{ flexDirection: "row", gap: 8 }}>
+          {[80, 64, 96, 72].map((w, i) => <Skeleton key={i} height={34} width={w} radius={999} />)}
+        </View>
+        <SkeletonCard lines={6} />
+      </Screen>
     );
 
   const r = pick?.recipe;
   const factor = r && servings ? servings / r.servings : 1;
   const shown = r && factor !== 1 ? scaleRecipe(r, factor) : r;
 
-  return (
-    <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={{ padding: 20, gap: 14, paddingBottom: 56 }}>
-      {/* Filters */}
-      <View style={{ gap: 8 }}>
-        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-          {DIETS.map((d) => (
-            <Pressable key={d} onPress={() => toggle(diets, d, setDiets)}>
-              <Chip label={d} tone={diets.includes(d) ? "accent" : "default"} />
-            </Pressable>
-          ))}
-          {TIMES.map((t) => (
-            <Pressable key={t.label} onPress={() => { haptic(); setMaxMinutes(t.v); }}>
-              <Chip label={t.label} tone={maxMinutes === t.v ? "accent" : "default"} />
-            </Pressable>
-          ))}
-        </View>
-        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-          {METHODS.map((m) => (
-            <Pressable key={m.v} onPress={() => toggle(methods, m.v, setMethods)}>
-              <Chip label={m.label} tone={methods.includes(m.v) ? "accent" : "default"} />
-            </Pressable>
-          ))}
-        </View>
+  const filterPanel = (
+    <View style={{ gap: 10 }}>
+      <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
+        <SectionLabel>Filters{activeFilters ? ` · ${activeFilters}` : ""}</SectionLabel>
+        {activeFilters > 0 && (
+          <LinkText title="Reset" muted onPress={() => { setDiets([]); setMethods([]); setMaxMinutes(undefined); }} />
+        )}
       </View>
-
+      <Segmented
+        accessibilityLabel="Time limit"
+        options={TIMES.map((t) => ({ label: t.label, value: t.v ?? 0 }))}
+        value={maxMinutes ?? 0}
+        onChange={(v) => setMaxMinutes(v || undefined)}
+      />
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+        {DIETS.map((d) => (
+          <Chip key={d} label={d} selected={diets.includes(d)} onPress={() => toggle(diets, d, setDiets)} />
+        ))}
+        {METHODS.map((m) => (
+          <Chip key={m.v} label={m.label} selected={methods.includes(m.v)} onPress={() => toggle(methods, m.v, setMethods)} />
+        ))}
+      </View>
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 18 }}>
         <Link href="/new-recipe" asChild>
-          <Pressable>
-            <Text style={{ color: colors.accent, fontWeight: "700" }}>＋ Add your own recipe</Text>
-          </Pressable>
+          <LinkText title="＋ Add your own recipe" />
         </Link>
-        {/* History entry point — this screen has no header-button precedent
-            (tab-stack.tsx's shared screenOptions don't set one anywhere in
-            this codebase), so this mirrors Round 1's in-body Link pattern
-            from app/(pantry)/index.tsx (Shield/Label-check) instead. */}
         <Link href="/history" asChild>
-          <Pressable>
-            <Text style={{ color: colors.accent, fontWeight: "700" }}>History →</Text>
-          </Pressable>
+          <LinkText title="History →" />
         </Link>
       </View>
+    </View>
+  );
 
-      {pantry.length === 0 ? (
-        <Text selectable style={{ color: colors.secondaryLabel, fontSize: 17, lineHeight: 25 }}>
-          Add a few things in Pantry and I'll hand you one thing to make — not twenty.
-        </Text>
-      ) : !pick ? (
-        <Text style={{ color: colors.secondaryLabel, fontSize: 17 }}>
-          Nothing matches those filters yet. Loosen a filter or add a couple staples in Pantry.
-        </Text>
-      ) : (
-        <>
-          <Text style={eyebrow}>{makeable.length ? "You can make this right now" : "Closest match"}</Text>
-          <Animated.View key={spin} entering={FadeInDown.duration(260)}>
-            <Card>
-              <View style={{ flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", gap: 10 }}>
-                <Text selectable style={{ fontSize: 24, fontWeight: "800", color: colors.label, flex: 1 }}>{shown!.title}</Text>
+  const result = pantry.length === 0 ? (
+    <EmptyState
+      emoji="🧺"
+      title="Your pantry is empty"
+      body="Add a few things in Pantry and I'll hand you one thing to make — not twenty."
+      action={<PrimaryButton title="Go to Pantry" onPress={() => router.navigate("/(pantry)")} />}
+    />
+  ) : !pick ? (
+    <EmptyState
+      emoji="🔍"
+      title="Nothing matches yet"
+      body="Loosen a filter or add a couple of staples in Pantry."
+      action={activeFilters ? <SecondaryButton title="Reset filters" onPress={() => { setDiets([]); setMethods([]); setMaxMinutes(undefined); }} /> : undefined}
+    />
+  ) : (
+    <View style={{ gap: 14 }}>
+      <Animated.View key={spin} entering={enterHero()} exiting={fadeOut}>
+        <HeroCard
+          tone={makeable.length ? "ember" : "sunrise"}
+          header={
+            <>
+              <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
+                <Text style={heroEyebrow}>{makeable.length ? "You can make this right now" : "Closest match"}</Text>
                 <ShieldBadge recipe={r!} />
               </View>
-              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 10 }}>
-                <Chip label={`${shown!.minutes} min`} />
-                <Chip label={`serves ${shown!.servings}`} />
-                {(r!.method ?? ["stove"]).map((m) => <Chip key={m} label={m} />)}
-                {pick!.usesPerishable > 0 && <Chip label="uses what's expiring" tone="warn" />}
+              <Text selectable style={{ fontSize: isWide ? 32 : 28, lineHeight: isWide ? 38 : 33, fontWeight: "900", color: colors.onAccent, letterSpacing: -0.4 }}>
+                {shown!.title}
+              </Text>
+              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+                <HeroPill label={`⏱ ${shown!.minutes} min`} />
+                <HeroPill label={`🍽 serves ${shown!.servings}`} />
+                {(r!.method ?? ["stove"]).map((m) => <HeroPill key={m} label={m} />)}
+                {pick!.usesPerishable > 0 && <HeroPill label="⚡ uses what's expiring" strong />}
               </View>
-
-              {/* Scale-to-fit */}
-              <View style={{ flexDirection: "row", alignItems: "center", gap: 12, marginTop: 14 }}>
-                <Text style={{ color: colors.secondaryLabel, fontWeight: "600" }}>Scale to</Text>
-                <Stepper value={servings ?? r!.servings} min={1} max={12}
-                  onChange={(v) => { haptic(); setServings(v); }} />
-                <Text style={{ color: colors.secondaryLabel }}>servings</Text>
-              </View>
-
-              <Text style={section}>Ingredients</Text>
-              {shown!.ingredients.map((i, idx) => (
-                <Text key={idx} selectable style={li}>
-                  {"\u2022 "}{i.qty ? `${i.qty}${i.unit && i.unit !== "count" ? i.unit : ""} ` : ""}{i.name}
-                  {i.staple ? "  (staple)" : ""}{i.optional ? "  (optional)" : ""}
-                </Text>
-              ))}
-
-              <Text style={section}>Steps</Text>
-              {shown!.steps.map((st, idx) => (
-                <Text key={idx} selectable style={li}>{idx + 1}. {st}</Text>
-              ))}
-            </Card>
-          </Animated.View>
-
-          {pick!.makeable && (
-            <View style={{ flexDirection: "row", gap: 12 }}>
-              <View style={{ flex: 1 }}>
-                <PrimaryButton title="✓ I made this" onPress={() => {
-                  if (process.env.EXPO_OS === "ios") void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-                  made(r!);            // deduct ingredients from the pantry
-                  setServings(null);
-                  setSpin((x) => x + 1);
-                  // Instant logging is no longer the terminal action — it now
-                  // also opens the optional photo/rating flow, skippable in
-                  // one tap there. Pantry deduction above is unchanged.
-                  router.push({ pathname: "/post-cook", params: { recipeId: r!.id } });
-                }} />
-              </View>
-              <Link href={{ pathname: "/cook-mode", params: { recipeId: r!.id } }} asChild>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel="Start Cooking"
-                  style={{
-                    flex: 1, paddingVertical: 15, borderRadius: 14, borderCurve: "continuous",
-                    borderWidth: 1, borderColor: colors.separator, alignItems: "center",
-                  }}
-                >
-                  <Text style={{ color: colors.label, fontWeight: "700", fontSize: 16 }}>▶ Start Cooking</Text>
-                </Pressable>
-              </Link>
-            </View>
-          )}
-          <View style={{ flexDirection: "row", justifyContent: "center", alignItems: "center", gap: 18 }}>
-            <Pressable onPress={() => { haptic(); setSpin((x) => x + 1); }} style={{ paddingVertical: 12 }}>
-              <Text style={{ color: colors.accent, fontWeight: "700", fontSize: 16 }}>Spin again</Text>
-            </Pressable>
-            {canUndo && (
-              <Pressable onPress={() => { haptic(); undoMade(); }} style={{ paddingVertical: 12 }}>
-                <Text style={{ color: colors.secondaryLabel, fontWeight: "700", fontSize: 16 }}>↩ Undo</Text>
-              </Pressable>
-            )}
+            </>
+          }
+        >
+          {/* Scale-to-fit */}
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+            <Text style={{ color: colors.secondaryLabel, fontWeight: "700" }}>Scale to</Text>
+            <Stepper value={servings ?? r!.servings} min={1} max={12} onChange={setServings} />
+            <Text style={{ color: colors.secondaryLabel }}>servings</Text>
           </View>
 
-          <Animated.Text entering={FadeIn} style={{ color: colors.secondaryLabel, textAlign: "center", fontVariant: ["tabular-nums"] }}>
-            {makeable.length} you can make now · {almost.length} a shop away
-          </Animated.Text>
-        </>
-      )}
+          <View style={{ flexDirection: isWide ? "row" : "column", gap: isWide ? 24 : 0 }}>
+            <View style={{ flex: isWide ? 0.42 : undefined }}>
+              <Text style={section}>Ingredients</Text>
+              {shown!.ingredients.map((i, idx) => (
+                <Animated.View key={idx} entering={enterItem(idx)} style={{ flexDirection: "row", gap: 10, alignItems: "flex-start", paddingVertical: 3 }}>
+                  <View style={{ width: 7, height: 7, borderRadius: 4, marginTop: 9, backgroundColor: i.staple || i.optional ? colors.separator : colors.accent }} />
+                  <Text selectable style={[li, { flex: 1 }]}>
+                    {i.qty ? <Text style={{ fontWeight: "800", fontVariant: ["tabular-nums"] }}>{`${i.qty}${i.unit && i.unit !== "count" ? i.unit : ""} `}</Text> : null}
+                    {i.name}
+                    {i.staple ? <Text style={{ color: colors.secondaryLabel }}>  · staple</Text> : null}
+                    {i.optional ? <Text style={{ color: colors.secondaryLabel }}>  · optional</Text> : null}
+                  </Text>
+                </Animated.View>
+              ))}
+            </View>
+            <View style={{ flex: isWide ? 0.58 : undefined }}>
+              <Text style={section}>Steps</Text>
+              {shown!.steps.map((st, idx) => (
+                <Animated.View key={idx} entering={enterItem(idx + 2)} style={{ flexDirection: "row", gap: 12, paddingVertical: 5 }}>
+                  <View style={{ width: 26, height: 26, borderRadius: 13, alignItems: "center", justifyContent: "center", backgroundColor: colors.accentWash }}>
+                    <Text style={{ color: colors.accent, fontWeight: "900", fontSize: 13, fontVariant: ["tabular-nums"] }}>{idx + 1}</Text>
+                  </View>
+                  <Text selectable style={[li, { flex: 1 }]}>{st}</Text>
+                </Animated.View>
+              ))}
+            </View>
+          </View>
+        </HeroCard>
+      </Animated.View>
 
-      {/* Opt-in: almost makeable -> shopping */}
-      {almost.length > 0 && (
-        <View style={{ gap: 10, marginTop: 6 }}>
-          <Pressable onPress={() => { haptic(); setShowAlmost((s) => !s); }}>
-            <Text style={{ color: colors.accent, fontWeight: "700" }}>
-              {showAlmost ? "Hide" : `Show ${almost.length} you're one item away from →`}
-            </Text>
-          </Pressable>
-          {showAlmost && almost.map((a) => (
-            <Animated.View key={a.recipe.id} layout={LinearTransition} entering={FadeIn}>
-              <Card>
+      {pick!.makeable && (
+        <View style={{ flexDirection: "row", gap: 12 }}>
+          <View style={{ flex: 1 }}>
+            <PrimaryButton title="✓ I made this" onPress={() => {
+              haptics.success();
+              made(r!);            // deduct ingredients from the pantry
+              setServings(null);
+              setSpin((x) => x + 1);
+              // Instant logging is no longer the terminal action — it now
+              // also opens the optional photo/rating flow, skippable in
+              // one tap there. Pantry deduction above is unchanged.
+              router.push({ pathname: "/post-cook", params: { recipeId: r!.id } });
+            }} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <SecondaryButton title="▶ Start Cooking"
+              onPress={() => router.push({ pathname: "/cook-mode", params: { recipeId: r!.id } })} />
+          </View>
+        </View>
+      )}
+      <View style={{ flexDirection: "row", justifyContent: "center", alignItems: "center", gap: 22 }}>
+        <SpinButton spin={spin} onPress={respin} />
+        {canUndo && <LinkText title="↩ Undo" muted onPress={() => { haptics.tap(); undoMade(); }} />}
+      </View>
+
+      <Animated.Text entering={fadeIn} style={{ color: colors.secondaryLabel, textAlign: "center", fontVariant: ["tabular-nums"] }}>
+        <Text style={{ color: colors.good, fontWeight: "800" }}>{makeable.length}</Text> you can make now ·{" "}
+        <Text style={{ color: colors.accent, fontWeight: "800" }}>{almost.length}</Text> a shop away
+      </Animated.Text>
+    </View>
+  );
+
+  const almostPanel = almost.length > 0 && (
+    <View style={{ gap: 10, marginTop: 6 }}>
+      <LinkText
+        title={showAlmost ? "Hide one-item-away ideas" : `Show ${almost.length} you're one item away from →`}
+        onPress={() => setShowAlmost((s) => !s)}
+      />
+      {showAlmost && (
+        <Grid max={2}>
+          {almost.map((a, i) => (
+            <Animated.View key={a.recipe.id} layout={layout} entering={enterItem(i)}>
+              <Card style={{ gap: 6 }}>
                 <View style={{ flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", gap: 10 }}>
                   <Text selectable style={{ fontSize: 18, fontWeight: "800", color: colors.label, flex: 1 }}>{a.recipe.title}</Text>
                   <ShieldBadge recipe={a.recipe} />
                 </View>
-                <Text selectable style={{ color: colors.accent, marginTop: 4, fontWeight: "600" }}>
+                <Text selectable style={{ color: colors.accent, fontWeight: "700" }}>
                   Just need: {a.missing.join(", ")}
                 </Text>
-                <View style={{ marginTop: 10 }}>
+                <View style={{ flexDirection: "row", marginTop: 4 }}>
                   <Chip label={`+ Add ${a.missing.length > 1 ? "items" : a.missing[0]} to list`}
-                    tone="accent" onPress={() => { haptic(); shopping.add(a.missing); }} />
+                    tone="soft" onPress={() => { haptics.success(); shopping.add(a.missing); }} />
                 </View>
               </Card>
             </Animated.View>
           ))}
-        </View>
+        </Grid>
       )}
-    </ScrollView>
+    </View>
+  );
+
+  return (
+    <Screen>
+      <Columns leftWidth={0.34} left={filterPanel} right={<>{result}{almostPanel}</>} />
+    </Screen>
   );
 }
 
-function Stepper({ value, min, max, onChange }:
-  { value: number; min: number; max: number; onChange: (v: number) => void }) {
+function HeroPill({ label, strong }: { label: string; strong?: boolean }) {
   return (
-    <View style={{ flexDirection: "row", alignItems: "center", gap: 14,
-      borderWidth: 1, borderColor: colors.separator, borderRadius: 20, borderCurve: "continuous",
-      paddingHorizontal: 12, paddingVertical: 6, backgroundColor: colors.card }}>
-      <Pressable onPress={() => onChange(Math.max(min, value - 1))} hitSlop={8}>
-        <Text style={{ fontSize: 20, color: colors.accent, fontWeight: "800" }}>−</Text>
-      </Pressable>
-      <Text style={{ fontSize: 16, fontWeight: "700", color: colors.label, fontVariant: ["tabular-nums"], minWidth: 18, textAlign: "center" }}>{value}</Text>
-      <Pressable onPress={() => onChange(Math.min(max, value + 1))} hitSlop={8}>
-        <Text style={{ fontSize: 20, color: colors.accent, fontWeight: "800" }}>+</Text>
-      </Pressable>
+    <View style={{
+      paddingHorizontal: 11, paddingVertical: 6, borderRadius: 999,
+      backgroundColor: strong ? "rgba(255,255,255,0.95)" : "rgba(255,255,255,0.18)",
+      borderWidth: 1, borderColor: "rgba(255,255,255,0.28)",
+    }}>
+      <Text style={{ color: strong ? colors.accent : colors.onAccent, fontWeight: "700", fontSize: 13 }}>{label}</Text>
     </View>
+  );
+}
+
+/** "Spin again" with a die that spring-rotates a full turn on every spin. */
+function SpinButton({ spin, onPress }: { spin: number; onPress: () => void }) {
+  const rot = useSharedValue(0);
+  useEffect(() => { rot.value = withSpring(spin * 360, SPRING.hero); }, [spin, rot]);
+  const s = useAnimatedStyle(() => ({ transform: [{ rotate: `${rot.value}deg` }] }));
+  return (
+    <PressableScale onPress={onPress} accessibilityRole="button" accessibilityLabel="Spin again"
+      style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 10, paddingHorizontal: 16,
+        borderRadius: 999, backgroundColor: colors.accentWash }}>
+      <Animated.Text style={[{ fontSize: 18 }, s]}>🎲</Animated.Text>
+      <Text style={{ color: colors.accent, fontWeight: "800", fontSize: 16 }}>Spin again</Text>
+    </PressableScale>
   );
 }
 
@@ -271,12 +299,12 @@ function ShieldBadge({ recipe }: { recipe: Recipe }) {
   return (
     <>
       <Pressable
-        onPress={() => { haptic(); setOpen(true); }}
+        onPress={() => { haptics.select(); setOpen(true); }}
         accessibilityRole="button"
         accessibilityLabel={`Shield status: ${meta.label}. Tap for details.`}
         style={{ flexDirection: "row", alignItems: "center", gap: 4,
           paddingHorizontal: 10, paddingVertical: 5, borderRadius: 20, borderCurve: "continuous",
-          backgroundColor: meta.bg }}
+          backgroundColor: meta.bg, borderWidth: 1, borderColor: "rgba(255,255,255,0.7)" }}
       >
         <Text style={{ fontSize: 12, fontWeight: "800", color: meta.fg }}>{meta.icon}</Text>
         <Text style={{ fontSize: 12, fontWeight: "700", color: meta.fg }}>{meta.label}</Text>
@@ -315,8 +343,8 @@ function ShieldBadge({ recipe }: { recipe: Recipe }) {
   );
 }
 
-const eyebrow = { color: colors.secondaryLabel, fontSize: 13, fontWeight: "700" as const, textTransform: "uppercase" as const, letterSpacing: 0.6 };
-const section = { marginTop: 16, marginBottom: 6, fontSize: 13, fontWeight: "700" as const, color: colors.secondaryLabel, textTransform: "uppercase" as const, letterSpacing: 0.5 };
+const heroEyebrow = { color: "rgba(255,255,255,0.88)", fontSize: 12, fontWeight: "800" as const, textTransform: "uppercase" as const, letterSpacing: 0.9, flexShrink: 1 };
+const section = { marginTop: 18, marginBottom: 8, fontSize: 13, fontWeight: "800" as const, color: colors.secondaryLabel, textTransform: "uppercase" as const, letterSpacing: 0.5 };
 const li = { color: colors.label, fontSize: 16, lineHeight: 24, marginBottom: 2 };
 
 // Shield badge palette — three fixed visual states off the shared semantic
