@@ -1,4 +1,4 @@
-import React, { createContext, useEffect, useState, useCallback } from "react";
+import React, { createContext, useEffect, useState, useCallback, useRef } from "react";
 import { PantryItem } from "@/domain/types";
 import { loadPantry, savePantry, newItem } from "@/store/storage";
 import { defaultExpiry, isPerishable } from "@/domain/shelflife";
@@ -46,13 +46,19 @@ export function PantryProvider({ children }: { children: React.ReactNode }) {
     });
   }, []);
 
+  // Mirror of the latest pantry so "made" can snapshot + consume without
+  // nesting a setState inside another setState updater (updaters must be pure;
+  // React may run them twice in StrictMode / concurrent renders).
+  const latest = useRef<PantryItem[]>([]);
+  latest.current = pantry;
+
   const made = useCallback((recipe: Recipe) => {
-    setPantry((cur) => {
-      setUndoSnapshot(cur);                 // remember the pre-cook pantry
-      const next = consume(cur, recipe);
-      void savePantry(next);
-      return next;
-    });
+    const cur = latest.current;
+    const next = consume(cur, recipe);
+    setUndoSnapshot(cur);                   // remember the pre-cook pantry
+    latest.current = next;
+    setPantry(next);
+    void savePantry(next);
   }, []);
 
   const undoMade = useCallback(() => {

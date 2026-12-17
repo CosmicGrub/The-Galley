@@ -6,6 +6,7 @@ import { RecipesProvider } from "@/components/recipes-provider";
 import { ShoppingProvider } from "@/components/shopping-provider";
 import { ShieldProvider } from "@/components/shield-provider";
 import { JournalProvider } from "@/components/journal-provider";
+import { colors } from "@/theme/colors";
 
 export default function RootLayout() {
   const scheme = useColorScheme();
@@ -16,7 +17,7 @@ export default function RootLayout() {
           <ShieldProvider>
             <JournalProvider>
               <ThemeProvider value={scheme === "dark" ? DarkTheme : DefaultTheme}>
-                <NativeTabs>
+                <NativeTabs tintColor={colors.accent} minimizeBehavior="onScrollDown">
                   <NativeTabs.Trigger name="(cook)">
                     <NativeTabs.Trigger.Icon sf="fork.knife" md="restaurant" />
                     <NativeTabs.Trigger.Label>Cook</NativeTabs.Trigger.Label>
