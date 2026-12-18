@@ -18,7 +18,8 @@ Verified in-repo: **`tsc --noEmit` 0 errors · engine 101/101 tests · Metro bun
 - **Peer-dependency conflict**: expo-router pulled in `react-dom@19.3.1`, which needs a newer React than SDK 56 ships. `react-dom` is now pinned to `19.2.3` to match `react`.
 - **Wrong native module version**: `react-native-gesture-handler@3.5.1` was being installed through expo-router's drawer dependency, but SDK 56 expects `~2.31.1`. Pinned to the SDK version so development builds link the right native code.
 - `expo` bumped to the latest SDK 56 patch (`~56.0.24`) instead of a bare `"56"` range.
-- Known, not fixed here: `expo-doctor` reports a Hermes V1 memory regression in React Native 0.85; the fix ships only in SDK 57 (RN 0.86.2+).
+- **Upgraded to Expo SDK 57** (`expo` ~57.0.34, React Native 0.86.3, Reanimated 4.5.1, Worklets 0.10.1, Gesture Handler ~2.32.0, Screens ~4.26.0, expo-router ~57.0.32, every `expo-*` module on its SDK 57 version). Fixes the **Hermes V1 memory regression** that `expo-doctor` flagged on SDK 56. RN 0.86 has no breaking changes from 0.85; no app code changes were needed.
+- Note: an SDK 57 Expo Go may not be in the app stores; use a development build (`RUN-DEVBUILD.bat`, EAS `development` profile) to run on a phone.
 
 ### Fixed — broken taps (the big one)
 - **Chips wrapped in a Pressable swallowed every tap.** `Chip` always rendered its own `Pressable`, which became the touch responder, so the parent's `onPress` never fired. Affected: Cook diet/time/method filters, Pantry unit picker, Plan nights, Kitchen Ripe/Swap switch, Tare **Add**, Tare shopping-list chips, Pantry tap-to-remove, **Allergen Shield avoid/caution/warn/block toggles**, Add-recipe method chips and post-cook photo buttons. `Chip` now takes `onPress`/`selected` itself and renders a plain view when it isn't interactive.
