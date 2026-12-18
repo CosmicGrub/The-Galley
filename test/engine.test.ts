@@ -14,6 +14,10 @@ import {
 } from "../src/domain/cookjournal";
 import { RECIPES } from "../src/data/recipes";
 import { PantryItem } from "../src/domain/types";
+import { normalizeCode, hasValidCheckDigit, lookupLocal, rememberBarcode, cleanProductName, placeholderFor } from "../src/domain/barcode";
+import { daysLeft, withExpiryDays, expiryLabel, useSoon } from "../src/domain/expiry";
+import { swapKeys, suggestSwapKeys } from "../src/domain/swap";
+import { resolvePlus, grantsPlus, LOCKED, PLUS_SKU } from "../src/domain/plus";
 
 let pass = 0, fail = 0;
 function ok(name: string, cond: boolean) {
@@ -355,6 +359,63 @@ ok("well-formed object missing 'entries' also falls back to the default journal"
    parseStoredCookJournal(JSON.stringify({ foo: "bar" })) === DEFAULT_JOURNAL);
 ok("missing/null raw value also falls back to the default journal",
    parseStoredCookJournal(null) === DEFAULT_JOURNAL);
+
+
+console.log("\n[0.7 barcode] offline memory");
+ok("UPC-A stored as EAN-13", normalizeCode("036000291452") === "0036000291452");
+ok("non-digits stripped", normalizeCode(" 4006381-333931 ") === "4006381333931");
+ok("too short rejected", normalizeCode("123") === null);
+ok("GTIN-14 with 0 indicator → EAN-13", normalizeCode("04006381333931") === "4006381333931");
+ok("valid EAN-13 check digit", hasValidCheckDigit("4006381333931"));
+ok("valid UPC-A check digit", hasValidCheckDigit("036000291452"));
+ok("bad check digit rejected", !hasValidCheckDigit("4006381333932"));
+let mem = rememberBarcode({}, "036000291452", "  Tomato   Soup ", now);
+ok("remembered name is tidied", mem["0036000291452"]?.name === "Tomato Soup");
+ok("UPC-A and its EAN-13 form both hit memory", lookupLocal(mem, "036000291452") === "Tomato Soup" && lookupLocal(mem, "0036000291452") === "Tomato Soup");
+ok("unknown code misses", lookupLocal(mem, "4006381333931") === null);
+ok("empty name is not remembered", rememberBarcode(mem, "4006381333931", "   ") === mem);
+ok("cleanProductName rejects non-strings", cleanProductName(42) === null && cleanProductName(null) === null);
+ok("cleanProductName caps length at 40", (cleanProductName("x".repeat(80)) ?? "").length === 40);
+ok("placeholder uses last 4 digits", placeholderFor("4006381333931") === "item 3931");
+
+console.log("\n[0.7 expiry] editing");
+const milk: PantryItem = { name: "milk", addedAt: now, perishable: true, expiresAt: now + 7 * DAY };
+ok("daysLeft reads 7", daysLeft(milk.expiresAt, now) === 7);
+ok("daysLeft null for staples", daysLeft(undefined, now) === null);
+const milk3 = withExpiryDays(milk, 3, now);
+ok("set to 3 days reads back 3", daysLeft(milk3.expiresAt, now) === 3 && milk3.perishable === true);
+ok("still 3 an hour later (rounds up)", daysLeft(milk3.expiresAt, now + 3600000) === 3);
+const milk0 = withExpiryDays(milk, -4, now);
+ok("negative clamps to use today", daysLeft(milk0.expiresAt, now) === 0 && expiryLabel(0) === "use today");
+const forever = withExpiryDays(milk, null, now);
+ok("clearing expiry removes the date", forever.expiresAt === undefined && forever.perishable === false);
+ok("other fields untouched", forever.name === "milk" && forever.addedAt === now);
+ok("labels", expiryLabel(1) === "1 day left" && expiryLabel(5) === "5 days left" && expiryLabel(null) === "no expiry");
+const soonList = useSoon([milk, milk3, { name: "rice", addedAt: now }], 3, now);
+ok("useSoon keeps only ≤3 days, soonest first", soonList.length === 1 && soonList[0].expiresAt === milk3.expiresAt);
+
+console.log("\n[0.7 swap] expanded table");
+ok("table has 50+ ingredients", swapKeys().length >= 50);
+ok("no duplicate keys after normalize", new Set(swapKeys()).size === swapKeys().length);
+ok("every entry has a ratio", swapKeys().every((k) => findSwaps(k).length > 0 && findSwaps(k).every((s) => s.ratio.length > 0)));
+ok("plural/alias resolves: eggs", findSwaps("Eggs").length >= 3);
+ok("alias resolves: scallions → green onion swaps", findSwaps("scallions").length > 0);
+ok("phrase falls back to a known key", findSwaps("2 cups buttermilk").length > 0);
+ok("baking powder has a cream of tartar swap", findSwaps("baking powder").some((s) => /tartar/.test(s.ratio)));
+ok("unknown stays empty", findSwaps("dragonfruit").length === 0);
+ok("suggestions by prefix", suggestSwapKeys("bak").includes("baking soda"));
+
+console.log("\n[0.7 plus] one-time unlock");
+ok("our completed purchase grants", grantsPlus({ productId: PLUS_SKU, purchaseState: "purchased" }));
+ok("pending purchase does not grant", !grantsPlus({ productId: PLUS_SKU, purchaseState: "pending" }));
+ok("other product does not grant", !grantsPlus({ productId: "something_else", purchaseState: "purchased" }));
+const unlocked = resolvePlus(LOCKED, [{ productId: PLUS_SKU, purchaseState: "purchased" }], now);
+ok("purchase unlocks with a timestamp", unlocked.unlocked && unlocked.since === now && unlocked.source === "purchase");
+ok("restore marks source", resolvePlus(LOCKED, [{ productId: PLUS_SKU }], now, true).source === "restore");
+ok("already unlocked stays identical (no re-save)", resolvePlus(unlocked, [{ productId: PLUS_SKU }], now + 5) === unlocked);
+ok("offline (null) keeps a paid unlock", resolvePlus(unlocked, null, now).unlocked);
+ok("empty store list never re-locks a paid unlock", resolvePlus(unlocked, [], now, true).unlocked);
+ok("locked stays locked with nothing owned", !resolvePlus(LOCKED, [], now).unlocked);
 
 console.log(`\n==== ${pass} passed, ${fail} failed ====\n`);
 if (fail > 0) process.exit(1);

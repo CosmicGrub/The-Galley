@@ -10,6 +10,8 @@ interface Ctx {
   ready: boolean;
   add: (name: string, opts?: Partial<PantryItem>) => void;
   remove: (name: string) => void;
+  /** Patch one item in place (expiry, quantity…). Matches by name, case-insensitively. */
+  update: (name: string, patch: (item: PantryItem) => PantryItem) => void;
   has: (name: string) => boolean;
   made: (recipe: Recipe) => void;   // "I made this" → deduct ingredients
   undoMade: () => void;              // restore the pantry from before the last "made"
@@ -76,13 +78,22 @@ export function PantryProvider({ children }: { children: React.ReactNode }) {
     });
   }, []);
 
+  const update = useCallback((name: string, patch: (item: PantryItem) => PantryItem) => {
+    const key = name.toLowerCase();
+    setPantry((cur) => {
+      const next = cur.map((p) => (p.name.toLowerCase() === key ? patch(p) : p));
+      void savePantry(next);
+      return next;
+    });
+  }, []);
+
   const has = useCallback(
     (name: string) => pantry.some((p) => p.name.toLowerCase() === name.toLowerCase()),
     [pantry]
   );
 
   return (
-    <PantryContext.Provider value={{ pantry, ready, add, remove, has, made, undoMade, canUndo: undoSnapshot !== null }}>
+    <PantryContext.Provider value={{ pantry, ready, add, remove, update, has, made, undoMade, canUndo: undoSnapshot !== null }}>
       {children}
     </PantryContext.Provider>
   );

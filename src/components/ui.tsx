@@ -1,6 +1,7 @@
 import React, { useEffect } from "react";
 import {
-  Text, Pressable, View, ViewStyle, ScrollView, ActivityIndicator, StyleProp, PressableProps,
+  Text, Pressable, View, ViewStyle, ScrollView, ActivityIndicator, StyleProp, PressableProps, Modal,
+  KeyboardAvoidingView,
 } from "react-native";
 import Animated, {
   useSharedValue, useAnimatedStyle, withSpring, withRepeat, withTiming, useReducedMotion,
@@ -397,5 +398,46 @@ export function EmptyState({ emoji, title, body, action }: {
       <Text selectable style={{ fontSize: 15, lineHeight: 22, color: colors.secondaryLabel, textAlign: "center", maxWidth: 420 }}>{body}</Text>
       {action ? <View style={{ marginTop: 8, alignSelf: "stretch" }}>{action}</View> : null}
     </Card>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// BottomSheet — a modal card that slides up from the bottom. On wide screens it
+// is centred with a max width instead of spanning a tablet edge to edge.
+// Backdrop tap and Android back both close it.
+// ---------------------------------------------------------------------------
+export function BottomSheet({ visible, onClose, title, children, accessibilityLabel }: {
+  visible: boolean; onClose: () => void; title?: string; children: React.ReactNode; accessibilityLabel?: string;
+}) {
+  const { isWide } = useBreakpoint();
+  return (
+    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
+      <KeyboardAvoidingView
+        behavior={process.env.EXPO_OS === "ios" ? "padding" : undefined}
+        style={{ flex: 1, justifyContent: isWide ? "center" : "flex-end", alignItems: "center" }}
+      >
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Close"
+          onPress={onClose}
+          style={{ position: "absolute", inset: 0, backgroundColor: "rgba(0,0,0,0.4)" }}
+        />
+        <View
+          accessibilityViewIsModal
+          accessibilityLabel={accessibilityLabel ?? title}
+          style={{
+            width: "100%", maxWidth: isWide ? 520 : undefined, backgroundColor: colors.card,
+            borderTopLeftRadius: 24, borderTopRightRadius: 24,
+            borderBottomLeftRadius: isWide ? 24 : 0, borderBottomRightRadius: isWide ? 24 : 0,
+            borderCurve: "continuous", padding: 20, paddingBottom: isWide ? 24 : 36, gap: 12,
+            boxShadow: shadows.lifted,
+          }}
+        >
+          {!isWide && <View style={{ alignSelf: "center", width: 40, height: 5, borderRadius: 3, backgroundColor: colors.separator }} />}
+          {title ? <Text selectable style={{ fontSize: 22, fontWeight: "900", color: colors.label, textTransform: "capitalize" }}>{title}</Text> : null}
+          {children}
+        </View>
+      </KeyboardAvoidingView>
+    </Modal>
   );
 }

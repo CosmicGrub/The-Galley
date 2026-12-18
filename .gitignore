@@ -9,3 +9,8 @@ dist/
 
 expo-env.d.ts
 # @end expo-cli
+# store credentials (never commit)
+secrets/
+*.p8
+*.jks
+*.keystore

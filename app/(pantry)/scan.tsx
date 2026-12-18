@@ -1,72 +1,190 @@
-import React, { useState } from "react";
-import { Text, View, Pressable, TextInput } from "react-native";
+import React, { useEffect, useRef, useState } from "react";
+import { Text, TextInput, View } from "react-native";
+import Animated from "react-native-reanimated";
 import { useRouter } from "expo-router";
 import { CameraView, useCameraPermissions } from "expo-camera";
-import * as Haptics from "expo-haptics";
 import { usePantry } from "@/components/pantry-provider";
-import { colors } from "@/theme/colors";
-import { PrimaryButton } from "@/components/ui";
+import { colors, shadows } from "@/theme/colors";
+import { enterHero, fadeIn } from "@/theme/motion";
+import { useBreakpoint } from "@/theme/layout";
+import { haptics } from "@/components/haptics";
+import {
+  Card, HeroCard, PrimaryButton, SecondaryButton, Screen, SectionLabel, EmptyState, Columns,
+} from "@/components/ui";
+import {
+  BarcodeMemory, cleanProductName, lookupLocal, normalizeCode, placeholderFor, rememberBarcode,
+} from "@/domain/barcode";
+import { loadBarcodeMemory, saveBarcodeMemory } from "@/store/storage";
 
-// Offline barcode add. Galley has no product database (stays offline-first), so a
-// scanned code is added as a placeholder you can rename — or just type the item.
+type Source = "memory" | "online" | "unknown";
+interface Found { code: string; name: string; source: Source }
+
+const SOURCE_COPY: Record<Source, string> = {
+  memory: "Remembered from a past scan, no network needed",
+  online: "Found on Open Food Facts. Edit the name if you like",
+  unknown: "Not recognised. Give it a name and Galley will remember it",
+};
+
+// Barcode add, offline first: (1) on-device memory of codes you've named before,
+// (2) Open Food Facts (open data, 4 s timeout), (3) a placeholder you rename.
+// Whatever name you confirm is remembered for next time.
 export default function Scan() {
   const router = useRouter();
   const { add } = usePantry();
+  const { isWide, width } = useBreakpoint();
   const [permission, requestPermission] = useCameraPermissions();
+  const [memory, setMemory] = useState<BarcodeMemory>({});
+  const [found, setFound] = useState<Found | null>(null);
+  const [name, setName] = useState("");
+  const [looking, setLooking] = useState(false);
   const [manual, setManual] = useState("");
+  const busy = useRef(false);
 
-  const [busy, setBusy] = useState(false);
+  useEffect(() => { loadBarcodeMemory().then(setMemory).catch(() => {}); }, []);
 
-  // Look the barcode up against Open Food Facts (open data). Offline-first: if the
-  // request fails or there's no network, fall back to a renameable placeholder.
   const onScanned = async ({ data }: { data: string }) => {
-    if (busy) return;
-    setBusy(true);
-    if (process.env.EXPO_OS === "ios") void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    let name = `item ${data.slice(-4)}`;
+    if (busy.current || found) return;
+    busy.current = true;
+    haptics.success();
+    const code = normalizeCode(data) ?? data;
+    const local = lookupLocal(memory, data);
+    if (local) {
+      setFound({ code, name: local, source: "memory" }); setName(local);
+      return;
+    }
+    setLooking(true);
+    let result: Found = { code, name: placeholderFor(data), source: "unknown" };
     try {
       const ctrl = new AbortController();
       const t = setTimeout(() => ctrl.abort(), 4000);
-      const res = await fetch(`https://world.openfoodfacts.org/api/v0/product/${data}.json`, { signal: ctrl.signal });
+      const res = await fetch(
+        `https://world.openfoodfacts.org/api/v2/product/${encodeURIComponent(code)}?fields=product_name,generic_name`,
+        { signal: ctrl.signal, headers: { "User-Agent": "Galley/0.7.0 (offline-first kitchen app)" } },
+      );
       clearTimeout(t);
       const json = await res.json();
-      const pname = json?.product?.product_name || json?.product?.generic_name;
-      if (pname && typeof pname === "string") name = pname.trim().slice(0, 40);
+      const pname = cleanProductName(json?.product?.product_name) ?? cleanProductName(json?.product?.generic_name);
+      if (pname) result = { code, name: pname, source: "online" };
     } catch {
-      // offline or not found — keep the placeholder
+      // offline, slow or not found: keep the placeholder
     }
-    add(name);
+    setLooking(false);
+    setFound(result);
+    setName(result.source === "unknown" ? "" : result.name);
+  };
+
+  const confirm = () => {
+    if (!found) return;
+    const n = name.trim() || found.name;
+    // Don't teach the memory a placeholder ("item 1234"); only real names.
+    if (name.trim() || found.source !== "unknown") {
+      const nextMem = rememberBarcode(memory, found.code, n);
+      setMemory(nextMem);
+      void saveBarcodeMemory(nextMem);
+    }
+    haptics.success();
+    add(n);
     router.back();
   };
 
-  return (
-    <View style={{ flex: 1, backgroundColor: colors.background }}>
-      {permission?.granted ? (
-        <CameraView
-          style={{ flex: 1 }}
-          barcodeScannerSettings={{ barcodeTypes: ["ean13", "ean8", "upc_a", "upc_e", "code128"] }}
-          onBarcodeScanned={onScanned}
-        />
-      ) : (
-        <View style={{ flex: 1, justifyContent: "center", padding: 24, gap: 14 }}>
-          <Text selectable style={{ color: colors.label, fontSize: 17, lineHeight: 24 }}>
-            Camera access lets you scan a barcode to add an item. You can also just type it.
-          </Text>
-          <PrimaryButton title="Enable camera" onPress={requestPermission} />
-        </View>
-      )}
+  const scanAgain = () => { haptics.tap(); setFound(null); setName(""); busy.current = false; };
 
-      <View style={{ padding: 20, gap: 10, backgroundColor: colors.background }}>
-        <Text style={{ color: colors.secondaryLabel, fontWeight: "600" }}>Or add by hand</Text>
-        <View style={{ flexDirection: "row", gap: 8 }}>
-          <TextInput
-            style={{ flex: 1, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.separator, borderRadius: 12, borderCurve: "continuous", padding: 14, fontSize: 16, color: colors.label }}
-            placeholder="Item name" placeholderTextColor={colors.secondaryLabel as string}
-            value={manual} onChangeText={setManual} returnKeyType="done"
-            onSubmitEditing={() => { if (manual.trim()) { add(manual.trim()); router.back(); } }}
-          />
-        </View>
+  const camH = Math.min(isWide ? 420 : width * 0.9, 460);
+
+  const cameraPanel = permission?.granted ? (
+    <View style={{
+      height: camH, borderRadius: 24, borderCurve: "continuous", overflow: "hidden",
+      backgroundColor: "#000", boxShadow: shadows.lifted,
+    }}>
+      <CameraView
+        style={{ flex: 1 }}
+        barcodeScannerSettings={{ barcodeTypes: ["ean13", "ean8", "upc_a", "upc_e", "code128"] }}
+        onBarcodeScanned={found ? undefined : onScanned}
+      />
+      {/* Reticle */}
+      <View pointerEvents="none" style={{ position: "absolute", inset: 0, alignItems: "center", justifyContent: "center" }}>
+        <View style={{
+          width: "72%", height: "34%", borderRadius: 18, borderCurve: "continuous",
+          borderWidth: 3, borderColor: found ? colors.good : "rgba(255,255,255,0.9)",
+        }} />
+        <Text style={{ marginTop: 14, color: "#fff", fontWeight: "700", fontSize: 15, textShadowColor: "rgba(0,0,0,0.6)", textShadowRadius: 6 }}>
+          {looking ? "Looking it up…" : found ? "Got it" : "Point at a barcode"}
+        </Text>
       </View>
     </View>
+  ) : (
+    <EmptyState
+      emoji="📷"
+      title="Scan groceries in a second"
+      body="Camera access lets you scan a barcode. Nothing leaves your phone except the code itself, and only the first time Galley sees it."
+      action={<PrimaryButton title="Enable camera" onPress={requestPermission} />}
+    />
+  );
+
+  const resultPanel = found ? (
+    <Animated.View entering={enterHero()} style={{ gap: 12 }}>
+      <HeroCard
+        tone={found.source === "unknown" ? "sunrise" : "herb"}
+        header={
+          <>
+            <Text style={eyebrow}>{found.source === "memory" ? "Known item" : found.source === "online" ? "Product found" : "New barcode"}</Text>
+            <Text selectable style={{ color: colors.onAccent, fontSize: 24, fontWeight: "900" }}>
+              {name.trim() || found.name}
+            </Text>
+            <Text selectable style={{ color: "rgba(255,255,255,0.85)", fontVariant: ["tabular-nums"] }}>{found.code}</Text>
+          </>
+        }
+      >
+        <View style={{ gap: 10 }}>
+          <Text style={{ color: colors.secondaryLabel, fontSize: 14 }}>{SOURCE_COPY[found.source]}</Text>
+          <TextInput
+            style={inputStyle}
+            value={name}
+            onChangeText={setName}
+            placeholder={found.name}
+            placeholderTextColor={colors.secondaryLabel as string}
+            autoCapitalize="none"
+            returnKeyType="done"
+            onSubmitEditing={confirm}
+            accessibilityLabel="Item name"
+          />
+          <PrimaryButton title={`Add “${name.trim() || found.name}”`} onPress={confirm} />
+          <SecondaryButton title="Scan another" onPress={scanAgain} />
+        </View>
+      </HeroCard>
+    </Animated.View>
+  ) : (
+    <Animated.View entering={fadeIn}>
+      <Card style={{ gap: 10 }}>
+        <SectionLabel>Or add by hand</SectionLabel>
+        <TextInput
+          style={inputStyle}
+          placeholder="Item name" placeholderTextColor={colors.secondaryLabel as string}
+          value={manual} onChangeText={setManual} returnKeyType="done" autoCapitalize="none"
+          accessibilityLabel="Item name"
+          onSubmitEditing={() => { if (manual.trim()) { haptics.tap(); add(manual.trim()); router.back(); } }}
+        />
+        <PrimaryButton
+          title={manual.trim() ? `Add “${manual.trim()}”` : "Add"}
+          disabled={!manual.trim()}
+          onPress={() => { haptics.tap(); add(manual.trim()); router.back(); }}
+        />
+        <Text style={{ color: colors.secondaryLabel, fontSize: 13 }}>
+          {Object.keys(memory).length} barcode{Object.keys(memory).length === 1 ? "" : "s"} remembered on this device.
+        </Text>
+      </Card>
+    </Animated.View>
+  );
+
+  return (
+    <Screen>
+      <Columns leftWidth={0.55} left={cameraPanel} right={resultPanel} />
+    </Screen>
   );
 }
+
+const eyebrow = { color: "rgba(255,255,255,0.88)", fontSize: 12, fontWeight: "800" as const, textTransform: "uppercase" as const, letterSpacing: 0.9 };
+const inputStyle = {
+  backgroundColor: colors.background, borderWidth: 1, borderColor: colors.separator, borderRadius: 14,
+  borderCurve: "continuous" as const, padding: 14, fontSize: 16, color: colors.label,
+};

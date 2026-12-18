@@ -13,6 +13,7 @@
 // calls made() and hands off to /post-cook for the optional photo/rating/
 // journal-logging flow (built in a parallel step; not this file's concern).
 
+import { usePlus } from "@/components/plus-provider";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Text, View, ScrollView } from "react-native";
 import Animated, {
@@ -31,6 +32,7 @@ import { PrimaryButton, SecondaryButton, LinkText, PressableScale, Skeleton, Emp
 
 export default function CookMode() {
   const router = useRouter();
+  const { plus } = usePlus();
   const { recipeId } = useLocalSearchParams<{ recipeId?: string }>();
   const id = Array.isArray(recipeId) ? recipeId[0] : recipeId;
 
@@ -98,7 +100,9 @@ export default function CookMode() {
     setFinishing(true);
     haptics.success();
     made(recipe);
-    router.push({ pathname: "/post-cook", params: { recipeId: recipe.id } });
+    // The photo/rating journal is part of Galley Plus; without it, just close.
+    if (plus.unlocked) router.push({ pathname: "/post-cook", params: { recipeId: recipe.id } });
+    else router.back();
   };
 
   const entering = (dir === 1 ? SlideInRight : SlideInLeft)

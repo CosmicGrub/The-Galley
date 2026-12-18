@@ -3,6 +3,7 @@
 // plain placeholder). Reached via a header button on Cook (mirrors Shield's
 // Pantry-header entry point from Round 1). See
 // docs/superpowers/specs/2026-08-10-cook-journal-design.md ("UI" — History).
+import { PlusGate } from "@/components/plus-gate";
 import React from "react";
 import { Text, View, Image } from "react-native";
 import Animated from "react-native-reanimated";
@@ -17,7 +18,11 @@ function formatDate(ms: number): string {
   return new Date(ms).toLocaleDateString(undefined, { month: "short", day: "numeric" });
 }
 
-export default function History() {
+export default function HistoryScreen() {
+  return <PlusGate feature="journal"><History /></PlusGate>;
+}
+
+function History() {
   const { journal, ready } = useJournal();
   const { recipes } = useRecipes();
 

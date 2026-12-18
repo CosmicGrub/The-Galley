@@ -111,3 +111,40 @@ export async function loadCookJournal(): Promise<CookJournal> {
 export async function saveCookJournal(journal: CookJournal): Promise<void> {
   await Storage.setItem(K_JOURNAL, JSON.stringify(journal));
 }
+
+// --- 0.7.0: barcode memory (code → name you confirmed), so repeat scans work offline ---
+// Guarded parse like Shield/Journal: corrupt data never blocks a scan.
+import { BarcodeMemory } from "@/domain/barcode";
+const K_BARCODES = "galley:barcodes:v1";
+
+export async function loadBarcodeMemory(): Promise<BarcodeMemory> {
+  const raw = await Storage.getItem(K_BARCODES);
+  if (!raw) return {};
+  try {
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? (parsed as BarcodeMemory) : {};
+  } catch {
+    return {};
+  }
+}
+export async function saveBarcodeMemory(memory: BarcodeMemory): Promise<void> {
+  await Storage.setItem(K_BARCODES, JSON.stringify(memory));
+}
+
+// --- 0.7.0: Galley Plus entitlement cache (works offline after one purchase) ---
+import { PlusState, LOCKED } from "@/domain/plus";
+const K_PLUS = "galley:plus:v1";
+
+export async function loadPlus(): Promise<PlusState> {
+  const raw = await Storage.getItem(K_PLUS);
+  if (!raw) return LOCKED;
+  try {
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === "object" && typeof parsed.unlocked === "boolean" ? (parsed as PlusState) : LOCKED;
+  } catch {
+    return LOCKED;
+  }
+}
+export async function savePlus(state: PlusState): Promise<void> {
+  await Storage.setItem(K_PLUS, JSON.stringify(state));
+}

@@ -6,6 +6,7 @@
 // Cook Mode's final step), per the design spec's "Provider"/"Data flow"
 // sections. See docs/superpowers/specs/2026-08-10-cook-journal-design.md
 // ("UI" — Post-cook flow).
+import { PlusGate } from "@/components/plus-gate";
 import React, { useState } from "react";
 import { Text, View, TextInput, Pressable, Image, ActivityIndicator } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
@@ -25,7 +26,12 @@ function haptic() { if (process.env.EXPO_OS === "ios") void Haptics.selectionAsy
 
 type Step = "photo" | "rating";
 
-export default function PostCook() {
+export default function PostCookScreen() {
+  const router = useRouter();
+  return <PlusGate feature="journal" onDismiss={() => router.back()}><PostCook /></PlusGate>;
+}
+
+function PostCook() {
   const router = useRouter();
   const params = useLocalSearchParams<{ recipeId?: string | string[] }>();
   const recipeId = Array.isArray(params.recipeId) ? params.recipeId[0] : params.recipeId;
