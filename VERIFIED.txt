@@ -1,3 +1,12 @@
+Galley v0.6.0 build-fix pass + Expo SDK 57 - verification snapshot 2026-12-18
+  npm ci (clean) .............. OK (was failing: lockfile out of sync)
+  npx tsc --noEmit ............ 0 errors
+  npx tsx test/engine.test.ts . 101/101 passed
+  npx expo export (android, ios) bundles OK
+  npx expo-doctor ............. 19/21; the 2 not passing need Expo's servers
+                                 (config schema, RN Directory) and couldn't run
+                                 here. Hermes V1 regression check now passes.
+
 Galley v0.6.0 (premium motion + responsive + tap fixes) - verification snapshot 2026-12-17
   npx tsc --noEmit ............ 0 errors
   npx tsx test/engine.test.ts . 101/101 passed
