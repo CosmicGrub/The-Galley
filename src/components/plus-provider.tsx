@@ -19,6 +19,8 @@ interface Ctx {
   price: string | null;
   status: Status;
   error: string | null;
+  /** Non-error info, e.g. a purchase waiting for payment or parental approval. */
+  notice: string | null;
   buy: () => Promise<void>;
   restore: () => Promise<void>;
   /** __DEV__ only: flip the entitlement without a store, for Expo Go testing. */
@@ -45,6 +47,7 @@ export function PlusProvider({ children }: { children: React.ReactNode }) {
   const [price, setPrice] = useState<string | null>(null);
   const [status, setStatus] = useState<Status>("loading");
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const iap = useRef<Iap | null>(null);
   const latest = useRef<PlusState>(LOCKED);
 
@@ -73,7 +76,14 @@ export function PlusProvider({ children }: { children: React.ReactNode }) {
       try {
         await mod.initConnection();
         subs.push(mod.purchaseUpdatedListener(async (p) => {
-          if (!grantsPlus(p)) return;
+          if (p?.productId !== PLUS_SKU) return;
+          if (!grantsPlus(p)) {
+            // Pending (deferred payment, Ask to Buy): stay locked, stop the spinner, say why.
+            setStatus("idle");
+            if (p.purchaseState === "pending") setNotice("Payment pending. Plus unlocks as soon as the store confirms it.");
+            return;
+          }
+          setNotice(null);
           applyPurchases([p]);
           setStatus("idle");
           try { await mod.finishTransaction({ purchase: p, isConsumable: false }); } catch { /* retried on next launch */ }
@@ -107,7 +117,7 @@ export function PlusProvider({ children }: { children: React.ReactNode }) {
 
   const buy = useCallback(async () => {
     const mod = iap.current;
-    setError(null);
+    setError(null); setNotice(null);
     if (!mod || !storeAvailable) { setError("Purchases work in the App Store / Play Store build."); return; }
     setStatus("buying");
     try {
@@ -143,7 +153,7 @@ export function PlusProvider({ children }: { children: React.ReactNode }) {
     : undefined;
 
   return (
-    <PlusContext.Provider value={{ plus, ready, storeAvailable, price, status, error, buy, restore, devSetUnlocked }}>
+    <PlusContext.Provider value={{ plus, ready, storeAvailable, price, status, error, notice, buy, restore, devSetUnlocked }}>
       {children}
     </PlusContext.Provider>
   );

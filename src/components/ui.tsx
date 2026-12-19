@@ -10,6 +10,7 @@ import Animated, {
 import { colors, gradients, shadows } from "@/theme/colors";
 import { SPRING, enterChip, exitChip } from "@/theme/motion";
 import { useBreakpoint } from "@/theme/layout";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { haptics } from "@/components/haptics";
 
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
@@ -404,14 +405,17 @@ export function EmptyState({ emoji, title, body, action }: {
 // ---------------------------------------------------------------------------
 // BottomSheet — a modal card that slides up from the bottom. On wide screens it
 // is centred with a max width instead of spanning a tablet edge to edge.
-// Backdrop tap and Android back both close it.
+// Height is capped to the safe area and the body scrolls, so it still works on
+// a landscape phone or with the keyboard up. Backdrop tap and Android back close it.
 // ---------------------------------------------------------------------------
 export function BottomSheet({ visible, onClose, title, children, accessibilityLabel }: {
   visible: boolean; onClose: () => void; title?: string; children: React.ReactNode; accessibilityLabel?: string;
 }) {
-  const { isWide } = useBreakpoint();
+  const { isWide, height } = useBreakpoint();
+  const insets = useSafeAreaInsets();
+  const maxHeight = Math.max(240, height - insets.top - insets.bottom - (isWide ? 48 : 16));
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
+    <Modal visible={visible} supportedOrientations={["portrait", "landscape"]} transparent animationType="slide" onRequestClose={onClose}>
       <KeyboardAvoidingView
         behavior={process.env.EXPO_OS === "ios" ? "padding" : undefined}
         style={{ flex: 1, justifyContent: isWide ? "center" : "flex-end", alignItems: "center" }}
@@ -429,13 +433,23 @@ export function BottomSheet({ visible, onClose, title, children, accessibilityLa
             width: "100%", maxWidth: isWide ? 520 : undefined, backgroundColor: colors.card,
             borderTopLeftRadius: 24, borderTopRightRadius: 24,
             borderBottomLeftRadius: isWide ? 24 : 0, borderBottomRightRadius: isWide ? 24 : 0,
-            borderCurve: "continuous", padding: 20, paddingBottom: isWide ? 24 : 36, gap: 12,
-            boxShadow: shadows.lifted,
+            borderCurve: "continuous", paddingTop: 12, maxHeight, overflow: "hidden",
+            marginTop: insets.top, boxShadow: shadows.lifted,
           }}
         >
           {!isWide && <View style={{ alignSelf: "center", width: 40, height: 5, borderRadius: 3, backgroundColor: colors.separator }} />}
-          {title ? <Text selectable style={{ fontSize: 22, fontWeight: "900", color: colors.label, textTransform: "capitalize" }}>{title}</Text> : null}
-          {children}
+          <ScrollView
+            keyboardShouldPersistTaps="handled"
+            keyboardDismissMode="on-drag"
+            contentContainerStyle={{
+              padding: 20, paddingTop: 8, gap: 12,
+              paddingBottom: (isWide ? 24 : 20) + (isWide ? 0 : insets.bottom),
+              paddingLeft: 20 + insets.left, paddingRight: 20 + insets.right,
+            }}
+          >
+            {title ? <Text selectable style={{ fontSize: 22, fontWeight: "900", color: colors.label, textTransform: "capitalize" }}>{title}</Text> : null}
+            {children}
+          </ScrollView>
         </View>
       </KeyboardAvoidingView>
     </Modal>

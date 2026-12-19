@@ -1,7 +1,7 @@
 Galley v0.7.0 on Expo SDK 57 (roadmap: Galley Plus, barcode memory, expiry editing, Swap 59, two-pane Cook, SDK 36) - verification snapshot 2026-12-18
   npm ci (clean) .............. OK
   npx tsc --noEmit ............ 0 errors
-  npx tsx test/engine.test.ts . 142/142 passed (101 + 41 new: barcode, expiry, swap, plus)
+  npx tsx test/engine.test.ts . 151/151 passed (101 + 50 new: barcode, expiry, swap, plus)
   npx expo export (android, ios) bundles OK
   npx expo prebuild (android+ios) OK; SDK 36, iOS scene support, openiapStore=play
   npx expo-doctor ............. offline checks pass (Hermes check passes on SDK 57)

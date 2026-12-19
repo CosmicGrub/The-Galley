@@ -12,7 +12,7 @@ import {
   Card, HeroCard, PrimaryButton, SecondaryButton, Screen, SectionLabel, EmptyState, Columns,
 } from "@/components/ui";
 import {
-  BarcodeMemory, cleanProductName, lookupLocal, normalizeCode, placeholderFor, rememberBarcode,
+  BarcodeMemory, cleanProductName, isGtin, lookupLocal, normalizeCode, placeholderFor, rememberBarcode,
 } from "@/domain/barcode";
 import { loadBarcodeMemory, saveBarcodeMemory } from "@/store/storage";
 
@@ -52,8 +52,13 @@ export default function Scan() {
       setFound({ code, name: local, source: "memory" }); setName(local);
       return;
     }
-    setLooking(true);
     let result: Found = { code, name: placeholderFor(data), source: "unknown" };
+    // Only numeric retail codes exist in Open Food Facts; other codes go straight to naming.
+    if (!isGtin(code)) {
+      setFound(result); setName("");
+      return;
+    }
+    setLooking(true);
     try {
       const ctrl = new AbortController();
       const t = setTimeout(() => ctrl.abort(), 4000);

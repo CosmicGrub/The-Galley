@@ -1,5 +1,6 @@
 import { Substitution } from "./types";
 import { normalize } from "./normalize";
+import { parseIngredientLine } from "./parse";
 
 // Curated substitution table — the product's moat. Ratios are the widely used
 // kitchen-reference conversions; notes say where a swap changes the result.
@@ -242,11 +243,15 @@ export function findSwaps(name: string): Substitution[] {
   const k = normalize(name);
   if (!k) return [];
   if (SUBS[k]) return SUBS[k];
-  // Fall back to a key the query contains ("2 cups buttermilk" → buttermilk), longest first.
-  const hit = Object.keys(SUBS)
-    .filter((key) => key.length >= 3 && (` ${k} `).includes(` ${key} `))
-    .sort((a, b) => b.length - a.length)[0];
-  return hit ? SUBS[hit] : [];
+  // Only strip a leading amount/unit ("2 cups buttermilk", "1/2 cup of milk").
+  // Never match a known word inside a different ingredient: "garlic powder" is
+  // not "garlic", and "dried basil" is not "basil".
+  const parsed = parseIngredientLine(name);
+  if (parsed?.qty != null) {
+    const rest = normalize(parsed.name.replace(/^of\s+/, ""));
+    if (SUBS[rest]) return SUBS[rest];
+  }
+  return [];
 }
 
 /** Keys that start with what's been typed so far, for suggestions. */

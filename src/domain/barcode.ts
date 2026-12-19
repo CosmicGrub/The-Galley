@@ -10,13 +10,27 @@
 
 export interface BarcodeMemory { [code: string]: { name: string; seenAt: number } }
 
-/** Keep digits only; UPC-A (12) is stored as its EAN-13 form (leading 0) so both scans hit. */
+/**
+ * Stable identity for a scanned code.
+ * - Numeric codes (EAN/UPC/GTIN, spaces or dashes allowed): digits only, and
+ *   UPC-A (12) is stored as its EAN-13 form (leading 0) so both scans hit.
+ * - Anything else (alphanumeric Code 128 etc.) keeps its full trimmed value, so
+ *   "ABC123456" and "XYZ123456" never collide.
+ */
 export function normalizeCode(raw: string): string | null {
-  const d = (raw ?? "").replace(/\D/g, "");
+  const t = (raw ?? "").trim();
+  if (!t) return null;
+  if (!/^[\d\s-]+$/.test(t)) return t.length <= 48 ? t : null;
+  const d = t.replace(/\D/g, "");
   if (d.length < 6 || d.length > 14) return null;
   if (d.length === 12) return "0" + d;
   if (d.length === 14 && d.startsWith("0")) return d.slice(1); // GTIN-14 with 0 indicator → EAN-13
   return d;
+}
+
+/** True for numeric retail codes a product database can look up (EAN-8/UPC/EAN-13/GTIN-14). */
+export function isGtin(code: string | null | undefined): boolean {
+  return !!code && /^\d{8,14}$/.test(code);
 }
 
 /** GS1 mod-10 check digit for EAN-8/UPC-A/EAN-13/GTIN-14. */
@@ -51,6 +65,7 @@ export function cleanProductName(raw: unknown): string | null {
 
 /** Placeholder shown when nothing is known about a code. */
 export function placeholderFor(raw: string): string {
-  const d = (raw ?? "").replace(/\D/g, "");
-  return `item ${d.slice(-4) || "?"}`;
+  const t = (raw ?? "").trim();
+  const tail = /^[\d\s-]+$/.test(t) ? t.replace(/\D/g, "") : t;
+  return `item ${tail.slice(-4) || "?"}`;
 }

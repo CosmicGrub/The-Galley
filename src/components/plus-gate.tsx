@@ -23,7 +23,7 @@ export function PlusGate({ feature, children, onDismiss }: {
 }
 
 export function Paywall({ highlight, onDismiss }: { highlight?: PlusFeature; onDismiss?: () => void }) {
-  const { buy, restore, status, error, price, storeAvailable, devSetUnlocked } = usePlus();
+  const { buy, restore, status, error, notice, price, storeAvailable, devSetUnlocked } = usePlus();
   const busy = status === "buying" || status === "restoring" || status === "loading";
   return (
     <Animated.View entering={enterHero()} style={{ gap: 14 }}>
@@ -63,6 +63,7 @@ export function Paywall({ highlight, onDismiss }: { highlight?: PlusFeature; onD
             <LinkText title={status === "restoring" ? "Restoring…" : "Restore purchase"} muted onPress={() => void restore()} />
             {onDismiss && <LinkText title="Not now" muted onPress={onDismiss} />}
           </View>
+          {notice ? <Text selectable style={{ color: colors.secondaryLabel, textAlign: "center" }}>{notice}</Text> : null}
           {error ? <Text selectable style={{ color: colors.danger, textAlign: "center" }}>{error}</Text> : null}
           {devSetUnlocked && (
             <LinkText title="Dev: unlock for testing" muted onPress={() => devSetUnlocked(true)} />

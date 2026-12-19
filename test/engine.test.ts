@@ -14,7 +14,7 @@ import {
 } from "../src/domain/cookjournal";
 import { RECIPES } from "../src/data/recipes";
 import { PantryItem } from "../src/domain/types";
-import { normalizeCode, hasValidCheckDigit, lookupLocal, rememberBarcode, cleanProductName, placeholderFor } from "../src/domain/barcode";
+import { isGtin, normalizeCode, hasValidCheckDigit, lookupLocal, rememberBarcode, cleanProductName, placeholderFor } from "../src/domain/barcode";
 import { daysLeft, withExpiryDays, expiryLabel, useSoon } from "../src/domain/expiry";
 import { swapKeys, suggestSwapKeys } from "../src/domain/swap";
 import { resolvePlus, grantsPlus, LOCKED, PLUS_SKU } from "../src/domain/plus";
@@ -377,6 +377,12 @@ ok("empty name is not remembered", rememberBarcode(mem, "4006381333931", "   ") 
 ok("cleanProductName rejects non-strings", cleanProductName(42) === null && cleanProductName(null) === null);
 ok("cleanProductName caps length at 40", (cleanProductName("x".repeat(80)) ?? "").length === 40);
 ok("placeholder uses last 4 digits", placeholderFor("4006381333931") === "item 3931");
+ok("alphanumeric codes keep their identity", normalizeCode(" ABC123456 ") === "ABC123456");
+const memA = rememberBarcode({}, "ABC123456", "milk", now);
+ok("alphanumeric codes don't collide", lookupLocal(memA, "XYZ123456") === null && lookupLocal(memA, "ABC123456") === "milk");
+ok("numeric code is not confused with alphanumeric", lookupLocal(memA, "123456") === null);
+ok("isGtin only for numeric retail codes", isGtin("4006381333931") && isGtin("0036000291452") && !isGtin("ABC123456") && !isGtin("123456"));
+ok("alphanumeric placeholder uses last 4 chars", placeholderFor("ABC12XYZ") === "item 2XYZ");
 
 console.log("\n[0.7 expiry] editing");
 const milk: PantryItem = { name: "milk", addedAt: now, perishable: true, expiresAt: now + 7 * DAY };
@@ -404,6 +410,10 @@ ok("phrase falls back to a known key", findSwaps("2 cups buttermilk").length > 0
 ok("baking powder has a cream of tartar swap", findSwaps("baking powder").some((s) => /tartar/.test(s.ratio)));
 ok("unknown stays empty", findSwaps("dragonfruit").length === 0);
 ok("suggestions by prefix", suggestSwapKeys("bak").includes("baking soda"));
+ok("'1/2 cup of milk' resolves to milk", findSwaps("1/2 cup of milk").length > 0);
+ok("garlic powder is NOT treated as garlic", findSwaps("garlic powder").length === 0);
+ok("dried basil is NOT treated as basil", findSwaps("dried basil").length === 0);
+ok("onion powder is NOT treated as onion", findSwaps("onion powder").length === 0);
 
 console.log("\n[0.7 plus] one-time unlock");
 ok("our completed purchase grants", grantsPlus({ productId: PLUS_SKU, purchaseState: "purchased" }));
