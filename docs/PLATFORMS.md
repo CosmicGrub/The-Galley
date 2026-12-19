@@ -86,6 +86,12 @@ Data lives in the browser profile (iOS: in the home-screen app). Each platform
 keeps its own copy; there is no sync between devices (Galley has no accounts).
 iOS keeps home-screen app data; deleting the home-screen icon deletes it.
 
+## Your phones
+
+Galaxy Z Fold 5 (APK) and iPhone 17 Pro Max (PWA): see
+[DEVICE_TEST_PLAN.md](DEVICE_TEST_PLAN.md) for what was checked, the benchmarks,
+and the on-device checklist.
+
 ## Development on Windows and Linux
 
 | Task | Windows | Linux / macOS |

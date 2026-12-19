@@ -25,7 +25,18 @@
     <style id="expo-reset">
       html, body { height: 100%; }
       body { overflow: hidden; margin: 0; background: #FBF7F0; overscroll-behavior: none; -webkit-tap-highlight-color: transparent; }
-      #root { display: flex; height: 100%; flex: 1; }
+      /* iPhone 17 Pro Max (Dynamic Island, home indicator, landscape side insets)
+         and other notched/rounded screens: keep content inside the safe area.
+         The bottom inset is handled by the tab bar and panel padding below. */
+      #root {
+        display: flex; height: 100%; flex: 1; box-sizing: border-box;
+        padding-top: env(safe-area-inset-top);
+        padding-left: env(safe-area-inset-left);
+        padding-right: env(safe-area-inset-right);
+      }
+      /* No double-tap zoom delay on buttons; inputs are already 16px+, so iOS
+         Safari never auto-zooms when you tap into a field. */
+      html { touch-action: manipulation; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
     </style>
     <style id="galley-shell">
       /* Expo Router's web tab bar (NativeTabs -> Radix Tabs). Targeted by ARIA
@@ -50,7 +61,11 @@
       /* Wide screens (desktop Windows/Linux, iPad landscape): floating pill in
          the header row, offset right so it never covers the screen title. */
       @media (min-width: 768px) {
-        [role="tablist"][aria-label="Main"] { left: auto; right: 16px; transform: none; }
+        [role="tablist"][aria-label="Main"] {
+          left: auto; transform: none;
+          top: calc(12px + env(safe-area-inset-top));
+          right: calc(16px + env(safe-area-inset-right));
+        }
       }
 
       /* Phones: bottom tab bar, thumb-reachable, clear of the home indicator. */
@@ -58,7 +73,8 @@
         [role="tablist"][aria-label="Main"] {
           top: auto;
           bottom: calc(10px + env(safe-area-inset-bottom));
-          left: 10px; right: 10px; transform: none; max-width: none;
+          left: calc(10px + env(safe-area-inset-left)); right: calc(10px + env(safe-area-inset-right));
+          transform: none; max-width: none;
           height: 56px; border-radius: 28px; justify-content: space-between;
         }
         [role="tablist"][aria-label="Main"] [role="tab"] { flex: 1; padding: 0 4px; border-radius: 22px; }

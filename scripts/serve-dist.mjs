@@ -4,6 +4,7 @@
 import { createServer } from "node:http";
 import { createReadStream, existsSync, statSync } from "node:fs";
 import { extname, join, normalize, resolve } from "node:path";
+import { createGzip } from "node:zlib";
 
 const root = resolve(process.argv[2] || "dist");
 const port = Number(process.argv[3] || process.env.PORT || 8080);
@@ -19,9 +20,13 @@ createServer((req, res) => {
   if (!file.startsWith(root)) { res.writeHead(403).end(); return; }
   if (existsSync(file) && statSync(file).isDirectory()) file = join(file, "index.html");
   if (!existsSync(file)) file = join(root, "index.html");
+  // gzip text and wasm like real static hosts do, so local load tests are realistic.
+  const gzip = /\bgzip\b/.test(String(req.headers["accept-encoding"])) && /\.(html|js|css|json|webmanifest|svg|wasm)$/.test(file);
   res.writeHead(200, {
     "content-type": types[extname(file)] || "application/octet-stream",
     "cache-control": file.endsWith("sw.js") || file.endsWith(".html") ? "no-cache" : "public, max-age=31536000, immutable",
+    ...(gzip ? { "content-encoding": "gzip", vary: "accept-encoding" } : {}),
   });
-  createReadStream(file).pipe(res);
+  const body = createReadStream(file);
+  (gzip ? body.pipe(createGzip()) : body).pipe(res);
 }).listen(port, () => console.log(`Galley PWA on http://localhost:${port}  (Ctrl+C to stop)`));

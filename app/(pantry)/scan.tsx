@@ -8,6 +8,7 @@ import { colors, shadows } from "@/theme/colors";
 import { enterHero, fadeIn } from "@/theme/motion";
 import { useBreakpoint } from "@/theme/layout";
 import { haptics } from "@/components/haptics";
+import { prepareWebScanner } from "@/components/web-scanner";
 import {
   Card, HeroCard, PrimaryButton, SecondaryButton, Screen, SectionLabel, EmptyState, Columns,
 } from "@/components/ui";
@@ -40,7 +41,10 @@ export default function Scan() {
   const [manual, setManual] = useState("");
   const busy = useRef(false);
 
-  useEffect(() => { loadBarcodeMemory().then(setMemory).catch(() => {}); }, []);
+  useEffect(() => {
+    loadBarcodeMemory().then(setMemory).catch(() => {});
+    void prepareWebScanner(); // web: self-hosted barcode decoder for Safari (no-op on native)
+  }, []);
 
   const onScanned = async ({ data }: { data: string }) => {
     if (busy.current || found) return;

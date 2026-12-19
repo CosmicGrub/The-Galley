@@ -12,11 +12,13 @@
     "build:web": "expo export --platform web && node scripts/pwa-postexport.mjs dist",
     "serve:web": "node scripts/serve-dist.mjs dist",
     "build:apk": "node scripts/build-apk.mjs",
-    "icons": "node scripts/make-icons.js"
+    "icons": "node scripts/make-icons.js",
+    "bench": "tsx test/bench.ts"
   },
   "dependencies": {
     "@expo/metro-runtime": "~57.0.19",
     "@types/react": "~19.2.14",
+    "barcode-detector": "^3.2.6",
     "expo": "~57.0.34",
     "expo-build-properties": "~57.0.24",
     "expo-camera": "~57.0.6",

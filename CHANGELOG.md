@@ -11,7 +11,7 @@ The format follows Keep-a-Changelog; this project uses semantic-ish versioning w
 ## [0.8.0] — 2026-12-19  *(current)*
 
 "Everywhere" release: Galley now ships to **Android, iOS, Windows and Linux** from one codebase. Android gets a sideloadable **APK** built by GitHub Actions; iOS, Windows and Linux get an installable, fully **offline PWA** (Add to Home Screen on iPhone/iPad until a native build can be sideloaded; Install from Edge/Chrome on Windows and Linux). Full guide: `docs/PLATFORMS.md`.
-Verified in-repo: **`tsc --noEmit` 0 errors · engine 154/154 tests · Metro bundles OK for Android, iOS and web · PWA checked in Chromium at phone (390 px) and desktop (1366 px) widths: every tab renders, pantry data survives a reload, service worker installs and the app reloads with the network off.** The APK build runs in GitHub Actions (this sandbox can't download the Android SDK); not yet checked on a physical device or in iOS Safari.
+Verified in-repo: **`tsc --noEmit` 0 errors · engine 154/154 tests · Metro bundles OK for Android, iOS and web · PWA checked in Chromium at desktop width and at the Galaxy Z Fold 5 (cover 344, inner 690/829 dp) and iPhone 17 Pro Max (440 × 956 pt, both orientations) screen sizes: every tab renders with nothing off-screen, pantry data survives a reload, the service worker installs and the app reloads with the network off · benchmarks in `docs/DEVICE_TEST_PLAN.md`.** The APK build runs in GitHub Actions (this sandbox can't download the Android SDK); not yet checked on a physical device or in iOS Safari.
 
 ### Added — Android APK (sideload)
 - `.github/workflows/build-apps.yml` ("Build apps"): on every push to `main`, every PR and every `v*` tag it typechecks, runs the tests, then builds a **release APK** (`expo prebuild` + Gradle; arm64-v8a, armeabi-v7a, x86_64; API 36) and uploads it as `galley-android-apk`. Tags also attach the APK and a PWA zip to a GitHub Release.
@@ -27,12 +27,20 @@ Verified in-repo: **`tsc --noEmit` 0 errors · engine 154/154 tests · Metro bun
 - **Plate photos** on web are kept as data URLs in IndexedDB (no document directory in browsers).
 - **Barcode scan** works in the browser camera (expo-camera web scanner); the Open Food Facts lookup no longer sends a custom User-Agent from the browser (it is ignored there and forces a CORS preflight).
 
+### Added — Galaxy Z Fold 5 and iPhone 17 Pro Max
+- `docs/DEVICE_TEST_PLAN.md`: a tick-list for both phones (fold/unfold mid-Cook-Mode, Flex Mode, split screen, cover vs inner screen; iPhone home-screen install, Dynamic Island, landscape, offline, camera) plus the `adb` commands to measure jank, frame times, cold start and memory on the Fold.
+- Fold/unfold keeps the running activity: the SDK 57 manifest already declares `smallestScreenSize`/`density`/`screenLayout` changes and `resizeableActivity` (checked in a fresh `expo prebuild`), so an open Cook Mode step or half-typed text survives.
+- iPhone PWA: content stays inside the safe area (Dynamic Island, landscape side insets, home indicator); no double-tap zoom delay; every text field is 16 px so Safari never zooms on focus.
+- **Barcode scanning in iPhone Safari works offline and with no third-party request:** Safari has no built-in barcode detector, so expo-camera loads the zxing WebAssembly decoder, by default from a public CDN. Galley now ships its own copy (`dist/zxing/`, precached) and points the decoder at it (`src/components/web-scanner.web.ts`).
+- Benchmarks: `npm run bench` (engine; slowest p95 1.9 ms with 306 recipes, budget one 120 Hz frame = 8.3 ms, enforced in CI) and `scripts/bench-web.js` (PWA at 4x CPU slowdown on fast 4G: usable in 2.5 s cold, 0.65 s offline relaunch, 515 KB gzipped).
+
 ### Changed — Galley Plus on sideload builds
 - Builds made with `EXPO_PUBLIC_GALLEY_PLUS_PREVIEW=1` include Plus outright, because a sideloaded APK or a PWA has no store to buy from. The GitHub Actions builds and the EAS **preview** profile set it; EAS **production** (store) builds never do, so the one-time unlock is unchanged there.
 
 ### Fixed — web
 - Entrance and layout animations stalled inside hidden tab panels on web, leaving cards stuck mid-animation: overlapping text on Cook and a **blank Plan tab**. Entrance/layout presets in `theme/motion.ts` are now native-only; press springs still animate on web.
-- Tare's price field overflowed its card on narrow web screens (`minWidth: 0` on the flex inputs).
+- Text fields in a row (Tare item/price, Pantry add + Scan, Shield add) pushed their neighbours off-screen on narrow web screens such as the Fold 5 cover screen (`minWidth: 0` on the flex inputs).
+- `scripts/serve-dist.mjs` gzips like a real host, so local load numbers are realistic.
 
 ### Windows and Linux tooling
 - `galley.sh` for Linux/macOS: `setup`, `run`, `web`, `pwa`, `apk`, `test`. `BUILD-PWA.bat` builds the PWA on Windows and opens it for one-click install. `scripts/serve-dist.mjs` is a zero-dependency static server for both.

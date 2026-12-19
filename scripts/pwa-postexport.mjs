@@ -4,11 +4,21 @@
 //  - adds 404.html (SPA fallback for static hosts like GitHub Pages)
 // Usage: node scripts/pwa-postexport.mjs [distDir]   (reads EXPO_BASE_URL)
 import { createHash } from "node:crypto";
-import { copyFileSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
-import { join, relative, sep } from "node:path";
+import { copyFileSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { dirname, join, relative, sep } from "node:path";
 
 const dist = process.argv[2] || "dist";
 const base = (process.env.EXPO_BASE_URL || "").replace(/\/+$/, "");
+
+// Self-host the zxing WebAssembly decoder used for barcode scanning in Safari
+// (see src/components/web-scanner.web.ts). Resolved through barcode-detector so
+// it is always the exact version expo-camera's polyfill loads.
+const req = createRequire(import.meta.url);
+const zxingEntry = req.resolve("zxing-wasm/reader", { paths: [dirname(req.resolve("barcode-detector"))] });
+const zxingRoot = zxingEntry.slice(0, zxingEntry.lastIndexOf(`${sep}zxing-wasm${sep}`) + `${sep}zxing-wasm`.length);
+mkdirSync(join(dist, "zxing"), { recursive: true });
+copyFileSync(join(zxingRoot, "dist", "reader", "zxing_reader.wasm"), join(dist, "zxing", "zxing_reader.wasm"));
 
 const walk = (dir) => readdirSync(dir).flatMap((f) => {
   const p = join(dir, f);
