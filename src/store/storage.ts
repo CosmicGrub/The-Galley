@@ -1,8 +1,9 @@
 // Persistence. Per Expo guidance we do NOT use @react-native-async-storage —
-// expo-sqlite/kv-store is the modern, SQLite-backed drop-in. Same simple KV API,
+// expo-sqlite/kv-store is the modern, SQLite-backed drop-in (native; the web/PWA
+// build uses IndexedDB via src/store/kv.web.ts). Same simple KV API,
 // no native build step, and a clean path to full SQLite when data outgrows KV.
 
-import Storage from "expo-sqlite/kv-store";
+import { kv as Storage } from "@/store/kv";
 import { PantryItem } from "@/domain/types";
 
 const K_PANTRY = "galley:pantry:v1";

@@ -10,7 +10,10 @@ import { PlusProvider } from "@/components/plus-provider";
 import { colors } from "@/theme/colors";
 
 export default function RootLayout() {
-  const scheme = useColorScheme();
+  // Web uses Galley's fixed light palette (see theme/colors.ts), so keep
+  // navigation chrome light there too instead of following the OS.
+  const osScheme = useColorScheme();
+  const scheme = process.env.EXPO_OS === "web" ? "light" : osScheme;
   return (
     <PlusProvider>
     <RecipesProvider>

@@ -20,7 +20,7 @@ export const FREE_FEATURES = ["Cook (one thing to make)", "Pantry + expiry", "Ba
 export interface PlusState {
   unlocked: boolean;
   since?: number;                       // epoch ms of first unlock
-  source?: "purchase" | "restore" | "dev";
+  source?: "purchase" | "restore" | "dev" | "preview";
 }
 
 export const LOCKED: PlusState = { unlocked: false };
