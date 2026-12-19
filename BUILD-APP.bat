@@ -32,7 +32,7 @@ pause >nul
 
 echo.
 echo [0/4] Making sure the project is installed (first run only)...
-if not exist "node_modules\expo" ( call npm install --legacy-peer-deps )
+if not exist "node_modules\expo" ( call npm ci )
 
 echo [1/4] Adding the development client to the project...
 call npx expo install expo-dev-client expo-camera

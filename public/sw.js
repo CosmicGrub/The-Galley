@@ -1,0 +1,53 @@
+/* Galley service worker: makes the PWA work fully offline after first load.
+ * Precache list + version are filled in by scripts/pwa-postexport.mjs at build time. */
+const VERSION = "%SW_VERSION%";
+const BASE = "%BASE_URL%";
+const PRECACHE = /*%PRECACHE%*/ [];
+const CACHE = "galley-" + VERSION;
+
+self.addEventListener("install", (event) => {
+  event.waitUntil(
+    caches.open(CACHE).then((c) => c.addAll(PRECACHE)).then(() => self.skipWaiting()),
+  );
+});
+
+self.addEventListener("activate", (event) => {
+  event.waitUntil(
+    caches.keys()
+      .then((keys) => Promise.all(keys.filter((k) => k.startsWith("galley-") && k !== CACHE).map((k) => caches.delete(k))))
+      .then(() => self.clients.claim()),
+  );
+});
+
+self.addEventListener("fetch", (event) => {
+  const req = event.request;
+  if (req.method !== "GET") return;
+  const url = new URL(req.url);
+  // Only our own origin; Open Food Facts lookups etc. go straight to the network.
+  if (url.origin !== self.location.origin) return;
+
+  // App navigations: network first (picks up new releases), cached shell offline.
+  if (req.mode === "navigate") {
+    event.respondWith(
+      fetch(req)
+        .then((res) => {
+          const copy = res.clone();
+          caches.open(CACHE).then((c) => c.put(BASE + "/index.html", copy)).catch(() => {});
+          return res;
+        })
+        .catch(() => caches.match(BASE + "/index.html").then((r) => r || caches.match(BASE + "/"))),
+    );
+    return;
+  }
+
+  // Hashed bundles, icons, fonts: cache first, then network (and remember it).
+  event.respondWith(
+    caches.match(req).then((hit) => hit || fetch(req).then((res) => {
+      if (res.ok) {
+        const copy = res.clone();
+        caches.open(CACHE).then((c) => c.put(req, copy)).catch(() => {});
+      }
+      return res;
+    })),
+  );
+});

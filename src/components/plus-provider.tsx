@@ -29,6 +29,13 @@ interface Ctx {
 
 const PlusContext = createContext<Ctx | null>(null);
 
+// Sideload builds (the GitHub-built APK and the PWA for iOS / Windows / Linux)
+// have no store to buy from: a store-signed purchase can't reach them. Builds
+// made with EXPO_PUBLIC_GALLEY_PLUS_PREVIEW=1 include Plus outright. Store
+// builds (EAS production) never set it, so they keep the one-time unlock.
+const PREVIEW_UNLOCK = process.env.EXPO_PUBLIC_GALLEY_PLUS_PREVIEW === "1";
+const PREVIEW_STATE: PlusState = { unlocked: true, source: "preview" };
+
 type Iap = typeof import("expo-iap");
 function loadIap(): Iap | null {
   if (process.env.EXPO_OS === "web") return null;
@@ -153,7 +160,7 @@ export function PlusProvider({ children }: { children: React.ReactNode }) {
     : undefined;
 
   return (
-    <PlusContext.Provider value={{ plus, ready, storeAvailable, price, status, error, notice, buy, restore, devSetUnlocked }}>
+    <PlusContext.Provider value={{ plus: PREVIEW_UNLOCK ? PREVIEW_STATE : plus, ready, storeAvailable, price, status, error, notice, buy, restore, devSetUnlocked }}>
       {children}
     </PlusContext.Provider>
   );

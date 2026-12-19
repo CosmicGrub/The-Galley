@@ -18,17 +18,25 @@ export const SPRING = {
 
 export const STAGGER_MS = 38;
 
+// Web (PWA): Reanimated's CSS-keyframe layout animations can stall when they
+// start inside a hidden tab panel (Expo Router keeps every tab mounted with
+// display:none), leaving views stuck mid-animation with position:absolute:
+// overlapping text on Cook, a blank Plan tab. Entrance/layout presets are
+// therefore native-only; press springs and the segmented thumb still animate.
+const web = process.env.EXPO_OS === "web";
+const nativeOnly = <T,>(anim: T): T | undefined => (web ? undefined : anim);
+
 /** Staggered list entrance; cap the delay so long lists don't drag. */
-export const enterItem = (i = 0) =>
+export const enterItem = (i = 0) => nativeOnly(
   FadeInDown.springify().damping(18).stiffness(200).delay(Math.min(i, 10) * STAGGER_MS)
-    .reduceMotion(ReduceMotion.System);
+    .reduceMotion(ReduceMotion.System));
 
-export const enterHero = () =>
+export const enterHero = () => nativeOnly(
   ZoomIn.springify().damping(14).stiffness(160).withInitialValues({ transform: [{ scale: 0.94 }] })
-    .reduceMotion(ReduceMotion.System);
+    .reduceMotion(ReduceMotion.System));
 
-export const enterChip = ZoomIn.springify().damping(16).stiffness(320).reduceMotion(ReduceMotion.System);
-export const exitChip = ZoomOut.duration(160).reduceMotion(ReduceMotion.System);
-export const fadeIn = FadeIn.duration(220).reduceMotion(ReduceMotion.System);
-export const fadeOut = FadeOut.duration(160).reduceMotion(ReduceMotion.System);
-export const layout = LinearTransition.springify().damping(20).stiffness(240).reduceMotion(ReduceMotion.System);
+export const enterChip = nativeOnly(ZoomIn.springify().damping(16).stiffness(320).reduceMotion(ReduceMotion.System));
+export const exitChip = nativeOnly(ZoomOut.duration(160).reduceMotion(ReduceMotion.System));
+export const fadeIn = nativeOnly(FadeIn.duration(220).reduceMotion(ReduceMotion.System));
+export const fadeOut = nativeOnly(FadeOut.duration(160).reduceMotion(ReduceMotion.System));
+export const layout = nativeOnly(LinearTransition.springify().damping(20).stiffness(240).reduceMotion(ReduceMotion.System));

@@ -7,6 +7,12 @@ A privacy-first, **offline** kitchen companion. One shared **Pantry** feeds four
 - **Tare** — live in-cart grocery total that remembers your store prices.
 - **Kitchen** — Ripe (produce ripeness/storage) + Swap (substitutions & reverse-scaling).
 
+## Platforms
+
+Android (APK now, Play Store later), iOS / iPadOS (installable PWA until a native
+build can be sideloaded), Windows and Linux (installable PWA). GitHub Actions
+builds the APK and the PWA on every push; see **[docs/PLATFORMS.md](docs/PLATFORMS.md)**.
+
 ## Built to current Expo conventions
 
 This v0.2 conforms to the Expo UI guidelines:
