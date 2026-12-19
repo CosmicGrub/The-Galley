@@ -74,16 +74,19 @@ jobs:
 
   android:
     needs: check
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm }
-      - uses: actions/setup-java@v5
-        # android/ only exists after prebuild, so key the Gradle cache on the lockfile.
-        with: { distribution: temurin, java-version: "17", cache: gradle, cache-dependency-path: package-lock.json }
-      - uses: android-actions/setup-android@v3
-      - run: npm ci
+      # The hosted image ships JDK 17 and the Android SDK with licenses accepted;
+      # using them directly keeps every step a plain `run` whose errors surface as annotations.
+      - name: Use preinstalled JDK 17 + Android SDK
+        run: |
+          echo "JAVA_HOME=${JAVA_HOME_17_X64}" >> "$GITHUB_ENV"
+          echo "${JAVA_HOME_17_X64}/bin" >> "$GITHUB_PATH"
+          echo "::notice title=Android toolchain::JDK17=${JAVA_HOME_17_X64:-missing} ANDROID_HOME=${ANDROID_HOME:-missing}"
+      - run: scripts/ci-run.sh "npm ci" npm ci
       - name: Generate native Android project
         run: scripts/ci-run.sh "expo prebuild" npx expo prebuild --platform android --no-install
       - name: Build release APK
@@ -97,6 +100,7 @@ jobs:
           KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           set -euo pipefail
+          trap 'echo "::error title=Sign APK::failed at line $LINENO: $BASH_COMMAND"' ERR
           APK=android/app/build/outputs/apk/release/app-release.apk
           VERSION=$(node -p "require('./app.json').expo.version")
           OUT="galley-${VERSION}-android.apk"
