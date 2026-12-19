@@ -1,3 +1,4 @@
+import { PlusGate } from "@/components/plus-gate";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Text, View } from "react-native";
 import Animated from "react-native-reanimated";
@@ -13,7 +14,11 @@ import { enterItem, layout } from "@/theme/motion";
 import { haptics } from "@/components/haptics";
 import { Card, Chip, PrimaryButton, Screen, Grid, Segmented, SectionLabel, HeroCard, EmptyState } from "@/components/ui";
 
-export default function Plan() {
+export default function PlanScreen() {
+  return <PlusGate feature="plan"><Plan /></PlusGate>;
+}
+
+function Plan() {
   const { pantry } = usePantry();
   const { recipes } = useRecipes();
   const shopping = useShopping();

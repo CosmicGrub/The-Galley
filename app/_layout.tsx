@@ -6,11 +6,13 @@ import { RecipesProvider } from "@/components/recipes-provider";
 import { ShoppingProvider } from "@/components/shopping-provider";
 import { ShieldProvider } from "@/components/shield-provider";
 import { JournalProvider } from "@/components/journal-provider";
+import { PlusProvider } from "@/components/plus-provider";
 import { colors } from "@/theme/colors";
 
 export default function RootLayout() {
   const scheme = useColorScheme();
   return (
+    <PlusProvider>
     <RecipesProvider>
       <PantryProvider>
         <ShoppingProvider>
@@ -45,5 +47,6 @@ export default function RootLayout() {
         </ShoppingProvider>
       </PantryProvider>
     </RecipesProvider>
+    </PlusProvider>
   );
 }

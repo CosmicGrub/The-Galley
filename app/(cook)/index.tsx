@@ -5,6 +5,7 @@ import { usePantry } from "@/components/pantry-provider";
 import { useRecipes } from "@/components/recipes-provider";
 import { useShopping } from "@/components/shopping-provider";
 import { useShield } from "@/components/shield-provider";
+import { usePlus } from "@/components/plus-provider";
 import { matchRecipes, pickOne, makeableNow, almostMakeable } from "@/domain/matcher";
 import { scaleRecipe } from "@/domain/convert";
 import { CookingMethod, Recipe, RecipeFilter } from "@/domain/types";
@@ -35,6 +36,7 @@ export default function Cook() {
   const { recipes } = useRecipes();
   const shopping = useShopping();
   const { verdict } = useShield();
+  const { plus } = usePlus();
   const { isWide } = useBreakpoint();
 
   const [spin, setSpin] = useState(0);
@@ -43,6 +45,9 @@ export default function Cook() {
   const [methods, setMethods] = useState<CookingMethod[]>([]);
   const [showAlmost, setShowAlmost] = useState(false);
   const [servings, setServings] = useState<number | null>(null);
+  // Two-pane (tablets, unfolded foldables, landscape): the recipe chosen from the
+  // master list. Phones keep the single "one thing to cook" pick.
+  const [chosenId, setChosenId] = useState<string | null>(null);
 
   const filters: RecipeFilter = useMemo(
     () => ({ diets, maxMinutes, methods }), [diets, maxMinutes, methods]
@@ -61,12 +66,14 @@ export default function Cook() {
   );
   const makeable = useMemo(() => makeableNow(shielded), [shielded]);
   const almost = useMemo(() => almostMakeable(shielded, 1), [shielded]);
-  const pick = pickOne(makeable.length ? makeable : shielded, spin);
+  const chosen = isWide && chosenId ? makeable.find((m) => m.recipe.id === chosenId) : undefined;
+  const pick = chosen ?? pickOne(makeable.length ? makeable : shielded, spin);
   const activeFilters = diets.length + methods.length + (maxMinutes ? 1 : 0);
 
   const toggle = <T,>(arr: T[], v: T, set: (x: T[]) => void) =>
     set(arr.includes(v) ? arr.filter((x) => x !== v) : [...arr, v]);
-  const respin = () => { haptics.thud(); setServings(null); setSpin((x) => x + 1); };
+  const respin = () => { haptics.thud(); setServings(null); setChosenId(null); setSpin((x) => x + 1); };
+  const choose = (id: string) => { haptics.select(); setServings(null); setChosenId(id); };
 
   if (!ready)
     return (
@@ -109,7 +116,7 @@ export default function Cook() {
           <LinkText title="＋ Add your own recipe" />
         </Link>
         <Link href="/history" asChild>
-          <LinkText title="History →" />
+          <LinkText title={plus.unlocked ? "History →" : "History · Plus →"} />
         </Link>
       </View>
     </View>
@@ -131,7 +138,7 @@ export default function Cook() {
     />
   ) : (
     <View style={{ gap: 14 }}>
-      <Animated.View key={spin} entering={enterHero()} exiting={fadeOut}>
+      <Animated.View key={`${spin}-${r!.id}`} entering={enterHero()} exiting={fadeOut}>
         <HeroCard
           tone={makeable.length ? "ember" : "sunrise"}
           header={
@@ -196,11 +203,13 @@ export default function Cook() {
               haptics.success();
               made(r!);            // deduct ingredients from the pantry
               setServings(null);
+              setChosenId(null);
               setSpin((x) => x + 1);
               // Instant logging is no longer the terminal action — it now
               // also opens the optional photo/rating flow, skippable in
               // one tap there. Pantry deduction above is unchanged.
-              router.push({ pathname: "/post-cook", params: { recipeId: r!.id } });
+              // Photo/rating journal is Galley Plus; the pantry deduction above is free.
+              if (plus.unlocked) router.push({ pathname: "/post-cook", params: { recipeId: r!.id } });
             }} />
           </View>
           <View style={{ flex: 1 }}>
@@ -251,9 +260,42 @@ export default function Cook() {
     </View>
   );
 
+  // Master list for the two-pane layout: everything makeable right now, best first.
+  const masterPanel = isWide && makeable.length > 1 && (
+    <View style={{ gap: 8 }}>
+      <SectionLabel>You can make · {makeable.length}</SectionLabel>
+      {makeable.slice(0, 24).map((m, i) => {
+        const active = m.recipe.id === r?.id;
+        return (
+          <Animated.View key={m.recipe.id} entering={enterItem(i)} layout={layout}>
+            <PressableScale
+              onPress={() => choose(m.recipe.id)}
+              accessibilityRole="button"
+              accessibilityState={{ selected: active }}
+              accessibilityLabel={`${m.recipe.title}, ${m.recipe.minutes} minutes${m.usesPerishable ? ", uses what's expiring" : ""}`}
+              style={{
+                flexDirection: "row", alignItems: "center", gap: 10, padding: 12, borderRadius: 14, borderCurve: "continuous",
+                backgroundColor: active ? colors.accentWash : colors.card,
+                borderWidth: 1, borderColor: active ? colors.accent : colors.separator,
+              }}
+            >
+              <View style={{ flex: 1, gap: 2 }}>
+                <Text numberOfLines={2} style={{ fontSize: 15, fontWeight: "800", color: active ? colors.accent : colors.label }}>{m.recipe.title}</Text>
+                <Text style={{ fontSize: 13, color: colors.secondaryLabel, fontVariant: ["tabular-nums"] }}>
+                  {m.recipe.minutes} min{m.usesPerishable ? " · ⚡ uses expiring" : ""}
+                </Text>
+              </View>
+              <ShieldBadge recipe={m.recipe} />
+            </PressableScale>
+          </Animated.View>
+        );
+      })}
+    </View>
+  );
+
   return (
     <Screen>
-      <Columns leftWidth={0.34} left={filterPanel} right={<>{result}{almostPanel}</>} />
+      <Columns leftWidth={0.34} left={<>{filterPanel}{masterPanel}</>} right={<>{result}{almostPanel}</>} />
     </Screen>
   );
 }

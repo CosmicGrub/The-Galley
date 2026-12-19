@@ -2,7 +2,7 @@
   "expo": {
     "name": "Galley",
     "slug": "galley",
-    "version": "0.6.0",
+    "version": "0.7.0",
     "orientation": "default",
     "scheme": "galley",
     "userInterfaceStyle": "automatic",
@@ -11,13 +11,22 @@
       "bundleIdentifier": "com.galley.app",
       "infoPlist": {
         "CADisableMinimumFrameDurationOnPhone": true
+      },
+      "config": {
+        "usesNonExemptEncryption": false
       }
     },
     "android": {
       "package": "com.galley.app",
       "adaptiveIcon": {
         "backgroundColor": "#FBF7F0"
-      }
+      },
+      "permissions": [
+        "android.permission.CAMERA"
+      ],
+      "blockedPermissions": [
+        "android.permission.RECORD_AUDIO"
+      ]
     },
     "plugins": [
       "expo-router",
@@ -35,7 +44,27 @@
         }
       ],
       "expo-sqlite",
-      "expo-status-bar"
+      "expo-status-bar",
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "compileSdkVersion": 36,
+            "targetSdkVersion": 36
+          },
+          "ios": {
+            "enableSceneSupport": true
+          }
+        }
+      ],
+      [
+        "expo-iap",
+        {
+          "android": {
+            "store": "play"
+          }
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true
