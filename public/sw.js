@@ -19,6 +19,8 @@ self.addEventListener("activate", (event) => {
   );
 });
 
+const cachedShell = () => caches.match(BASE + "/index.html").then((r) => r || caches.match(BASE + "/"));
+
 self.addEventListener("fetch", (event) => {
   const req = event.request;
   if (req.method !== "GET") return;
@@ -31,11 +33,13 @@ self.addEventListener("fetch", (event) => {
     event.respondWith(
       fetch(req)
         .then((res) => {
+          // A host error page (e.g. 503) must never replace the working shell.
+          if (!res.ok) return cachedShell().then((r) => r || res);
           const copy = res.clone();
           caches.open(CACHE).then((c) => c.put(BASE + "/index.html", copy)).catch(() => {});
           return res;
         })
-        .catch(() => caches.match(BASE + "/index.html").then((r) => r || caches.match(BASE + "/"))),
+        .catch(() => cachedShell()),
     );
     return;
   }

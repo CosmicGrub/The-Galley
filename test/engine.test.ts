@@ -436,6 +436,17 @@ void (async () => {
   ok("write then read round-trips", (await webKv.getItem("galley:test:k")) === JSON.stringify({ a: 1 }));
   await webKv.setItem("galley:test:k", "2");
   ok("overwrite wins", (await webKv.getItem("galley:test:k")) === "2");
+  // A localStorage copy only exists after a failed IndexedDB write, so it must win.
+  const store = new Map<string, string>([["galley:test:fallback", "newer"]]);
+  (globalThis as any).localStorage = {
+    getItem: (k: string) => store.get(k) ?? null,
+    setItem: (k: string, v: string) => { store.set(k, v); },
+    removeItem: (k: string) => { store.delete(k); },
+  };
+  ok("fallback copy is read when nothing newer is in memory", (await webKv.getItem("galley:test:fallback")) === "newer");
+  await webKv.setItem("galley:test:fallback", "newest");
+  ok("write after fallback reads back the latest", (await webKv.getItem("galley:test:fallback")) === "newest");
+  delete (globalThis as any).localStorage;
 })().then(() => {
   console.log(`\n==== ${pass} passed, ${fail} failed ====\n`);
   if (fail > 0) process.exit(1);

@@ -15,7 +15,9 @@ const types = {
 };
 
 createServer((req, res) => {
-  const path = decodeURIComponent((req.url || "/").split("?")[0]);
+  let path;
+  try { path = decodeURIComponent((req.url || "/").split("?")[0]); }
+  catch { res.writeHead(400).end("Bad request"); return; } // malformed %-escape must not kill the server
   let file = normalize(join(root, path));
   if (!file.startsWith(root)) { res.writeHead(403).end(); return; }
   if (existsSync(file) && statSync(file).isDirectory()) file = join(file, "index.html");

@@ -80,7 +80,8 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm }
       - uses: actions/setup-java@v4
-        with: { distribution: temurin, java-version: "17", cache: gradle }
+        # android/ only exists after prebuild, so key the Gradle cache on the lockfile.
+        with: { distribution: temurin, java-version: "17", cache: gradle, cache-dependency-path: package-lock.json }
       - uses: android-actions/setup-android@v3
       - run: npm ci
       - name: Generate native Android project

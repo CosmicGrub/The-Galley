@@ -48,20 +48,26 @@ function local(): Storage | null {
   try { return typeof localStorage === "undefined" ? null : localStorage; } catch { return null; }
 }
 
+// Normal writes go to IndexedDB only. A localStorage copy exists only when an
+// IndexedDB write failed (quota, private mode), so it is newer than whatever
+// IndexedDB still holds and must win on read; a later successful IndexedDB
+// write removes it. Within a session the in-memory copy is always the latest.
 export const kv: KV = {
   async getItem(key) {
+    if (memory.has(key)) return memory.get(key)!;
+    const ls = local();
+    try { const v = ls?.getItem(key); if (v != null) return v; } catch { /* fall through */ }
     try {
       const v = await idb<unknown>("readonly", (s) => s.get(key));
       if (typeof v === "string") return v;
     } catch { /* fall through */ }
-    const ls = local();
-    try { const v = ls?.getItem(key); if (v != null) return v; } catch { /* fall through */ }
-    return memory.get(key) ?? null;
+    return null;
   },
   async setItem(key, value) {
     memory.set(key, value);
     try {
       await idb("readwrite", (s) => s.put(value, key));
+      try { local()?.removeItem(key); } catch { /* nothing stale to clear */ }
       return;
     } catch { /* fall through */ }
     try { local()?.setItem(key, value); } catch { /* quota or private mode: memory only */ }
