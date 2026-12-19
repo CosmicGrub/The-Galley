@@ -44,7 +44,7 @@ keys, so moving from one to the other means an uninstall.
 `npm run build:web` exports the app to `dist/` and then runs
 `scripts/pwa-postexport.mjs`, which:
 
-- fills in the hosting base path (`EXPO_BASE_URL`, e.g. `/the-galley` for GitHub Pages),
+- fills in the hosting base path (`EXPO_BASE_URL`, e.g. `/The-Galley` for GitHub Pages),
 - writes a service worker precache list with a content-hash version, so the
   whole app (all recipes and reference data) works **offline** after the first
   load, and a new deploy replaces the cache on the next launch,
@@ -52,7 +52,7 @@ keys, so moving from one to the other means an uninstall.
 
 Hosting: the workflow deploys `main` to **GitHub Pages** once
 *Settings ▸ Pages ▸ Source* is set to **GitHub Actions**
-(URL: `https://cosmicgrub.github.io/the-galley/`). Any static HTTPS host works
+(URL: `https://cosmicgrub.github.io/The-Galley/`). Any static HTTPS host works
 too (Netlify, Cloudflare Pages, a NAS): upload the `galley-pwa` artifact as-is.
 Service workers need **HTTPS** (or `localhost`).
 
