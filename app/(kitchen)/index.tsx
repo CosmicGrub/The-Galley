@@ -3,9 +3,9 @@ import { Text, TextInput, View } from "react-native";
 import Animated from "react-native-reanimated";
 import { colors } from "@/theme/colors";
 import { enterItem, fadeIn } from "@/theme/motion";
-import { Card, Screen, Grid, Segmented, EmptyState } from "@/components/ui";
+import { Card, Screen, Grid, Segmented, EmptyState, Chip, SectionLabel } from "@/components/ui";
 import { PRODUCE } from "@/data/produce";
-import { findSwaps } from "@/domain/swap";
+import { findSwaps, suggestSwapKeys, swapKeys } from "@/domain/swap";
 import { reverseScale } from "@/domain/convert";
 import { RECIPES } from "@/data/recipes";
 
@@ -54,6 +54,8 @@ function Ripe() {
 function Swap() {
   const [q, setQ] = useState("");
   const swaps = useMemo(() => (q.trim() ? findSwaps(q) : []), [q]);
+  const suggestions = useMemo(() => (swaps.length ? [] : suggestSwapKeys(q)), [q, swaps.length]);
+  const all = useMemo(() => swapKeys(), []);
   const demoRecipe = RECIPES.find((r) => r.id === "carbonara")!;
   const demo = reverseScale(demoRecipe, "pasta", 300, "g");
 
@@ -61,8 +63,14 @@ function Swap() {
     <Animated.View entering={fadeIn} style={{ gap: 12 }}>
       <TextInput style={inputStyle} value={q} onChangeText={setQ} autoCapitalize="none" accessibilityLabel="Ingredient you're out of"
         placeholder="out of… buttermilk, egg, butter…" placeholderTextColor={colors.secondaryLabel as string} />
-      {q.trim() !== "" && swaps.length === 0 && (
-        <Text style={{ color: colors.secondaryLabel, fontSize: 15 }}>No substitution on file yet.</Text>
+      {suggestions.length > 0 && (
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+          {suggestions.map((k) => <Chip key={k} tone="soft" label={k} onPress={() => setQ(k)} />)}
+        </View>
+      )}
+      {q.trim() !== "" && swaps.length === 0 && suggestions.length === 0 && (
+        <EmptyState emoji="🔁" title="No swap on file yet"
+          body={`Nothing for “${q.trim()}” yet. Galley knows ${all.length} ingredients; browse them below.`} />
       )}
       {swaps.map((sw, i) => (
         <Animated.View key={`${sw.sub}-${i}`} entering={enterItem(i)}>
@@ -73,6 +81,14 @@ function Swap() {
         </Card>
         </Animated.View>
       ))}
+      {swaps.length === 0 && (
+        <View style={{ gap: 8 }}>
+          <SectionLabel>Browse {all.length} ingredients</SectionLabel>
+          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+            {all.map((k) => <Chip key={k} label={k} onPress={() => setQ(k)} />)}
+          </View>
+        </View>
+      )}
       {q.trim() === "" && demo && (
         <Card>
           <Text style={kStyle}>Reverse-scale</Text>

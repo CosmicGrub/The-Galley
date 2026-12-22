@@ -8,7 +8,49 @@ The format follows Keep-a-Changelog; this project uses semantic-ish versioning w
 
 ---
 
-## [0.6.0] — 2026-12-17  *(current)*
+## [0.7.0] — 2026-12-18  *(current)*
+
+"Roadmap" release: closes every open roadmap item that code can close, adds Galley Plus, and gets the build store-ready.
+Verified in-repo: **`tsc --noEmit` 0 errors · engine 151/151 tests · Metro bundles OK for Android and iOS (`expo export`) · `expo prebuild` (Android + iOS) resolves all config plugins with compile/target SDK 36 and iOS scene support.** Built on Expo SDK 57. Not yet checked on a physical device.
+
+### Added — Galley Plus (one-time unlock)
+- Chris chose **free + one-time Plus unlock** on 2026-12-18. Plus = **Plan** (with **Use it all**) + **Cook Journal** (post-cook photo/rating, History). Cook, Pantry, scan, Shield, Cook Mode, Tare and Kitchen stay free.
+- `expo-iap` (StoreKit 2 / Play Billing) behind a lazy loader, so **Expo Go still runs**; product id `galley_plus`. Silent restore on launch, **Restore purchase** button, acknowledges/finishes every purchase.
+- Entitlement is cached on device (`galley:plus:v1`): once bought it works offline forever, and an unreachable store or empty restore never re-locks a buyer.
+- Paywall (`PlusGate`) says what's free, what Plus adds, and the one-time price; `__DEV__` builds get "Dev: unlock for testing".
+- A pending purchase (deferred payment, Ask to Buy) stops the spinner and says it's waiting; Plus unlocks when the store confirms.
+- "I made this" and Cook Mode's Done still deduct the pantry for everyone; the journal step only opens with Plus.
+
+### Added — barcode memory (offline product names)
+- Every name you confirm for a scanned code is remembered on device (`galley:barcodes:v1`). Repeat scans resolve **instantly with no network**. UPC-A and its EAN-13 form match the same item; alphanumeric Code 128 values keep their full identity and skip the product lookup.
+- Open Food Facts is only asked for codes Galley has never seen (v2 API, 4 s timeout, product-name field only); a placeholder is never memorised.
+
+### Added — Pantry expiry editing
+- Tap any pantry item to open an editor sheet: set days left with a stepper or quick picks (Today, 3 days, 1 week, 2 weeks, 1 month, No expiry), change the amount and unit, or remove it. Untouched expiries keep their exact timestamp.
+- New shared `BottomSheet` component (slides up on phones, centred card on tablets), height-capped to the safe area with a scrolling body so it works on landscape phones and with the keyboard up.
+
+### Added — Swap table 8 → 59 ingredients
+- Dairy, eggs, baking (leaveners, flours, sugars, starches), acids and condiments, aromatics and herbs, stocks, fats and staples, each with a ratio and a note on what changes.
+- Lookup resolves plurals and aliases ("eggs", "scallions") and strips a leading amount ("2 cups buttermilk", "1/2 cup of milk"), but never matches a word inside a different ingredient ("garlic powder" is not "garlic"); type-ahead suggestions and a browse-all list in Kitchen ▸ Swap.
+
+### Added — two-pane Cook on wide screens
+- On tablets, unfolded foldables (e.g. Galaxy Z Fold inner screen) and landscape: a **master list** of everything you can make now (with time, "uses expiring" and Shield badge) beside the recipe detail. Phones keep the single "one thing to cook" pick.
+
+### Changed — barcode scan screen restyled
+- Camera in a rounded card with a reticle and live status, a result hero card (Known item / Product found / New barcode) where you confirm or edit the name, "Scan another", and a hand-entry card. Two columns on wide screens.
+
+### Build / store readiness
+- **Android target and compile SDK 36** pinned with `expo-build-properties` (Play requires API 36 since 31 Aug 2026).
+- **iOS 27 readiness:** `ios.enableSceneSupport` on (SDK 57 apps built with the iOS 27 SDK won't launch without the UIKit scene lifecycle).
+- `expo-iap` pinned to the Google Play store on Android (`openiapStore=play`).
+- `eas.json`: production builds are app bundles; submit profiles for Play **closed** testing (alpha track) and production (draft), and iOS.
+- `app.json`: version 0.7.0, `ITSAppUsesNonExemptEncryption: false`, RECORD_AUDIO blocked, `expo-system-ui` added so Android follows dark mode.
+- `docs/release/`: **STORE_RUNBOOK.md** (Play + App Store steps incl. the 12-tester/14-day closed test), **PRIVACY_POLICY.md**, **STORE_LISTING.md** (copy, Plus product, Data safety / App Privacy answers).
+- `.gitignore` keeps `secrets/`, keystores and `.p8` keys out of git. Lockfile updated for the new packages; `npm ci` passes clean.
+
+---
+
+## [0.6.0] — 2026-12-17
 
 "Premium motion" release: a new design system, 120 Hz-ready motion, responsive layouts for tablets/landscape, and fixes for taps that silently did nothing.
 Verified in-repo: **`tsc --noEmit` 0 errors · engine 101/101 tests · Metro bundles OK for Android and iOS (`expo export`).** Not yet checked on a physical device.
@@ -154,12 +196,8 @@ UI rebuilt to current Expo conventions. The domain engine was untouched (still 2
 
 ## [Unreleased / Planned]
 
-> These are **not built yet**. When each ships, this entry moves up to a numbered
-> release and the previews are regenerated with annotated before/after callouts.
+> Not built yet. When an item ships it moves up into a numbered release.
 
-### [0.6.0] — planned
-- **Two-pane unfolded layout for Galaxy Z Fold 5 (7.6″ inner):** master/detail (list on the left, detail on the right) instead of the current single column stretched to fill the width.
-- **Surface "use it all"** combo in the UI (the engine already ships in 0.4.0).
-- **Expanded substitution table** in Swap (the curated table is the product's moat).
-- **Pantry expiry editing UI** (auto-expiry ships in 0.4.0; manual override/edit is next).
-- **Barcode → product lookup** (0.4.0 adds the scan + manual fallback; an offline name map would turn codes into real item names).
+- **Store launch** (needs Chris's accounts): Play closed test → production, App Store / TestFlight. See `docs/release/STORE_RUNBOOK.md`.
+- On-device check (development build; an SDK 57 Expo Go may not be in the stores) of 0.6.0 + 0.7.0 (motion, rotation, Fold two-pane, scan, Plus purchase in a dev build).
+- Everything previously planned here (two-pane foldable layout, "use it all" in the UI, expanded Swap table, Pantry expiry editing, barcode → product name) shipped in 0.5.0–0.7.0.
