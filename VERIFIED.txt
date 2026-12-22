@@ -1,3 +1,9 @@
+Galley v0.6.0 (premium motion + responsive + tap fixes) - verification snapshot 2026-12-17
+  npx tsc --noEmit ............ 0 errors
+  npx tsx test/engine.test.ts . 101/101 passed
+  npx expo export (android, ios) bundles OK
+  Not yet run on a physical device or in Expo Go.
+
 Galley v0.5.0 + Allergen Shield (R1) + Cook Journal (R2) - verification snapshot
   npx tsc --noEmit ............ 0 errors
   npx expo-doctor ............. 20/21 checks passed (1 unrelated: installed

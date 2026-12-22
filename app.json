@@ -2,13 +2,16 @@
   "expo": {
     "name": "Galley",
     "slug": "galley",
-    "version": "0.5.0",
-    "orientation": "portrait",
+    "version": "0.6.0",
+    "orientation": "default",
     "scheme": "galley",
     "userInterfaceStyle": "automatic",
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.galley.app"
+      "bundleIdentifier": "com.galley.app",
+      "infoPlist": {
+        "CADisableMinimumFrameDurationOnPhone": true
+      }
     },
     "android": {
       "package": "com.galley.app",

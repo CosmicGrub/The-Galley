@@ -4,12 +4,14 @@
 // Pantry-header entry point from Round 1). See
 // docs/superpowers/specs/2026-08-10-cook-journal-design.md ("UI" — History).
 import React from "react";
-import { Text, View, ScrollView, Image, ActivityIndicator } from "react-native";
+import { Text, View, Image } from "react-native";
+import Animated from "react-native-reanimated";
 import { useJournal } from "@/components/journal-provider";
 import { useRecipes } from "@/components/recipes-provider";
 import { allCookedRecipeIds, entriesFor, timesCooked } from "@/domain/cookjournal";
 import { colors } from "@/theme/colors";
-import { Card } from "@/components/ui";
+import { enterItem } from "@/theme/motion";
+import { Card, Screen, Grid, SkeletonCard, EmptyState } from "@/components/ui";
 
 function formatDate(ms: number): string {
   return new Date(ms).toLocaleDateString(undefined, { month: "short", day: "numeric" });
@@ -21,26 +23,26 @@ export default function History() {
 
   if (!ready) {
     return (
-      <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={{ padding: 20 }}>
-        <ActivityIndicator color={colors.accent} />
-      </ScrollView>
+      <Screen>
+        <SkeletonCard lines={2} />
+        <SkeletonCard lines={2} />
+      </Screen>
     );
   }
 
   const recipeIds = allCookedRecipeIds(journal);
 
   return (
-    <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={{ padding: 20, gap: 12, paddingBottom: 48 }}>
+    <Screen gap={12}>
       <Text style={{ color: colors.secondaryLabel, fontSize: 15 }}>
         Everything you've logged from Cook, most recent first.
       </Text>
 
       {recipeIds.length === 0 ? (
-        <Text style={{ color: colors.secondaryLabel, fontSize: 16, marginTop: 8 }}>
-          Nothing logged yet — cook something and it'll show up here.
-        </Text>
+        <EmptyState emoji="📓" title="Nothing logged yet" body="Cook something and it'll show up here, with your photo, rating and notes." />
       ) : (
-        recipeIds.map((recipeId) => {
+        <Grid max={2}>
+        {recipeIds.map((recipeId, i) => {
           const entries = entriesFor(journal, recipeId);
           const latest = entries[0];
           // recipeTitle is captured at log time so a since-edited/removed
@@ -51,15 +53,18 @@ export default function History() {
           const recentDates = entries.slice(0, 3).map((e) => formatDate(e.cookedAt));
 
           return (
-            <Card key={recipeId} style={{ flexDirection: "row", gap: 14 }}>
+            <Animated.View key={recipeId} entering={enterItem(i)}>
+            <Card style={{ flexDirection: "row", gap: 14 }}>
               {latest.photoUri ? (
-                <Image source={{ uri: latest.photoUri }} style={{ width: 64, height: 64, borderRadius: 10 }} resizeMode="cover" />
+                <Image source={{ uri: latest.photoUri }} style={{ width: 72, height: 72, borderRadius: 14 }} resizeMode="cover" accessibilityLabel={`Photo of ${title}`} />
               ) : (
-                <View style={{ width: 64, height: 64, borderRadius: 10, backgroundColor: colors.background, borderWidth: 1, borderColor: colors.separator }} />
+                <View style={{ width: 72, height: 72, borderRadius: 14, backgroundColor: colors.accentWash, alignItems: "center", justifyContent: "center" }}>
+                  <Text style={{ fontSize: 28 }}>🍽</Text>
+                </View>
               )}
               <View style={{ flex: 1, gap: 4 }}>
                 <Text selectable style={{ fontSize: 17, fontWeight: "800", color: colors.label }}>{title}</Text>
-                <Text style={{ color: colors.secondaryLabel, fontSize: 13 }}>
+                <Text style={{ color: colors.secondaryLabel, fontSize: 13, fontVariant: ["tabular-nums"] }}>
                   Cooked {count} {count === 1 ? "time" : "times"} · {recentDates.join(", ")}
                 </Text>
                 {latest.rating != null && (
@@ -74,9 +79,11 @@ export default function History() {
                 ) : null}
               </View>
             </Card>
+            </Animated.View>
           );
-        })
+        })}
+        </Grid>
       )}
-    </ScrollView>
+    </Screen>
   );
 }

@@ -1,101 +1,118 @@
-import React, { useEffect, useMemo, useState } from "react";
-import { Text, ScrollView, View, Pressable } from "react-native";
-import Animated, { FadeInDown, LinearTransition } from "react-native-reanimated";
-import * as Haptics from "expo-haptics";
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { Text, View } from "react-native";
+import Animated from "react-native-reanimated";
 import { usePantry } from "@/components/pantry-provider";
 import { useRecipes } from "@/components/recipes-provider";
 import { useShopping } from "@/components/shopping-provider";
 import { planMeals } from "@/domain/plan";
 import { useItAll } from "@/domain/combo";
+import { normalize } from "@/domain/normalize";
 import { loadPlanSettings, savePlanSettings } from "@/store/storage";
 import { colors } from "@/theme/colors";
-import { Card, Chip, PrimaryButton } from "@/components/ui";
-
-function haptic() { if (process.env.EXPO_OS === "ios") void Haptics.selectionAsync(); }
+import { enterItem, layout } from "@/theme/motion";
+import { haptics } from "@/components/haptics";
+import { Card, Chip, PrimaryButton, Screen, Grid, Segmented, SectionLabel, HeroCard, EmptyState } from "@/components/ui";
 
 export default function Plan() {
   const { pantry } = usePantry();
   const { recipes } = useRecipes();
   const shopping = useShopping();
   const [nights, setNights] = useState(3);
-  useEffect(() => { loadPlanSettings().then((p) => setNights(p.nights)); }, []);
-  const setNightsPersist = (n: number) => { setNights(n); void savePlanSettings({ nights: n }); };
+  // Don't let the async settings load clobber a choice the user already made.
+  const touched = useRef(false);
+  useEffect(() => {
+    loadPlanSettings()
+      .then((p) => { if (!touched.current) setNights(p.nights); })
+      .catch(() => {});
+  }, []);
+  const setNightsPersist = (n: number) => { touched.current = true; setNights(n); void savePlanSettings({ nights: n }); };
 
   const plan = useMemo(() => planMeals(pantry, recipes, nights), [pantry, recipes, nights]);
   const combo = useMemo(() => useItAll(pantry, recipes, 3), [pantry, recipes]);
+  // Derived, not stored: if the list is cleared in Tare or the gaps change,
+  // the button comes back on its own.
+  const added = useMemo(() => {
+    if (plan.gaps.length === 0) return false;
+    const have = new Set(shopping.list.map((x) => normalize(x)));
+    return plan.gaps.every((g) => have.has(normalize(g)));
+  }, [plan.gaps, shopping.list]);
 
   return (
-    <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={{ padding: 20, gap: 14, paddingBottom: 56 }}>
+    <Screen>
       <Text style={{ color: colors.secondaryLabel, fontSize: 15 }}>
         A few nights built from what you already have. Items you're short on collect into one list.
       </Text>
 
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
-        <Text style={{ color: colors.secondaryLabel, fontWeight: "600" }}>Nights</Text>
-        <View style={{ flexDirection: "row", gap: 8 }}>
-          {[2, 3, 4, 5].map((n) => (
-            <Pressable key={n} onPress={() => { haptic(); setNightsPersist(n); }}>
-              <Chip label={`${n}`} tone={nights === n ? "accent" : "default"} />
-            </Pressable>
-          ))}
-        </View>
-      </View>
+      <Segmented
+        accessibilityLabel="Number of nights"
+        options={[2, 3, 4, 5].map((n) => ({ label: `${n} nights`, value: n }))}
+        value={nights}
+        onChange={setNightsPersist}
+      />
 
       {plan.nights.length === 0 ? (
-        <Text style={{ color: colors.secondaryLabel, fontSize: 16 }}>
-          Not enough in the pantry to plan yet — add a few staples and come back.
-        </Text>
+        <EmptyState emoji="🗓" title="Not enough to plan yet"
+          body="Add a few staples to your pantry and come back — Galley will build your nights from what you have." />
       ) : (
-        plan.nights.map((night, i) => (
-          <Animated.View key={night.recipe.id} entering={FadeInDown.delay(i * 50)} layout={LinearTransition}>
-            <Card>
-              <Text style={{ color: colors.secondaryLabel, fontWeight: "700", fontSize: 12, textTransform: "uppercase", letterSpacing: 0.5 }}>
-                Night {i + 1}
-              </Text>
-              <Text selectable style={{ fontSize: 20, fontWeight: "800", color: colors.label, marginTop: 2 }}>
-                {night.recipe.title}
-              </Text>
-              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 8 }}>
-                <Chip label={`${night.recipe.minutes} min`} />
-                {night.makeable
-                  ? <Chip label="have everything" />
-                  : <Chip label={`need: ${night.missing.join(", ")}`} tone="warn" />}
-              </View>
-            </Card>
-          </Animated.View>
-        ))
+        <Grid>
+          {plan.nights.map((night, i) => (
+            <Animated.View key={`${nights}-${night.recipe.id}`} entering={enterItem(i)} layout={layout}>
+              <Card style={{ gap: 6, minHeight: 128 }}>
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                  <View style={{ paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999, backgroundColor: colors.accentWash }}>
+                    <Text style={{ color: colors.accent, fontWeight: "900", fontSize: 12, letterSpacing: 0.6, fontVariant: ["tabular-nums"] }}>
+                      NIGHT {i + 1}
+                    </Text>
+                  </View>
+                  <Text style={{ color: colors.secondaryLabel, fontSize: 13, fontVariant: ["tabular-nums"] }}>⏱ {night.recipe.minutes} min</Text>
+                </View>
+                <Text selectable style={{ fontSize: 20, fontWeight: "800", color: colors.label }}>
+                  {night.recipe.title}
+                </Text>
+                <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 2 }}>
+                  {night.makeable
+                    ? <Chip label="✓ have everything" tone="good" />
+                    : <Chip label={`need: ${night.missing.join(", ")}`} tone="warn" />}
+                </View>
+              </Card>
+            </Animated.View>
+          ))}
+        </Grid>
       )}
 
       {combo.combo.length > 0 && (
-        <Card>
-          <Text style={{ fontSize: 16, fontWeight: "800", color: colors.label }}>Use it all tonight</Text>
-          <Text style={{ color: colors.secondaryLabel, fontSize: 13, marginTop: 4 }}>
-            These together clear the most from your fridge ({combo.covered.length} items used
-            {combo.leftover.length > 0 ? `, ${combo.leftover.length} left` : ""}).
-          </Text>
-          <View style={{ marginTop: 10, gap: 6 }}>
-            {combo.combo.map((r) => (
-              <Text key={r.id} selectable style={{ color: colors.label, fontSize: 15 }}>• {r.title}</Text>
-            ))}
-          </View>
-        </Card>
+        <Animated.View entering={enterItem(plan.nights.length)}>
+          <HeroCard tone="herb" header={
+            <>
+              <Text style={{ fontSize: 18, fontWeight: "900", color: colors.onAccent }}>Use it all tonight</Text>
+              <Text style={{ color: "rgba(255,255,255,0.9)", fontSize: 14 }}>
+                These together clear the most from your fridge ({combo.covered.length} items used
+                {combo.leftover.length > 0 ? `, ${combo.leftover.length} left` : ""}).
+              </Text>
+            </>
+          }>
+            <View style={{ gap: 8 }}>
+              {combo.combo.map((r) => (
+                <Text key={r.id} selectable style={{ color: colors.label, fontSize: 16, fontWeight: "600" }}>🍳 {r.title}</Text>
+              ))}
+            </View>
+          </HeroCard>
+        </Animated.View>
       )}
 
       {plan.gaps.length > 0 && (
-        <Card style={{ marginTop: 4 }}>
-          <Text style={{ fontSize: 16, fontWeight: "800", color: colors.label }}>Shopping for this plan</Text>
-          <Text selectable style={{ color: colors.secondaryLabel, marginTop: 6, lineHeight: 22 }}>
-            {plan.gaps.join(" · ")}
-          </Text>
-          <View style={{ marginTop: 12 }}>
-            <PrimaryButton title={`Add ${plan.gaps.length} to shopping list`}
-              onPress={() => {
-                if (process.env.EXPO_OS === "ios") void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-                shopping.add(plan.gaps);
-              }} />
+        <Card style={{ gap: 10 }}>
+          <SectionLabel>Shopping for this plan</SectionLabel>
+          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+            {plan.gaps.map((g) => <Chip key={g} label={g} />)}
           </View>
+          <PrimaryButton
+            title={added ? "✓ Added to your list" : `Add ${plan.gaps.length} to shopping list`}
+            disabled={added}
+            onPress={() => { haptics.success(); shopping.add(plan.gaps); }}
+          />
         </Card>
       )}
-    </ScrollView>
+    </Screen>
   );
 }
