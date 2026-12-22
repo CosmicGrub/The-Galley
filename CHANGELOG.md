@@ -239,8 +239,11 @@ UI rebuilt to current Expo conventions. The domain engine was untouched (still 2
 
 ## [Unreleased / Planned]
 
-> Not built yet. When an item ships it moves up into a numbered release.
+> The code roadmap is complete as of 0.8.0 (2026-12-22). What's left needs Chris's accounts, settings or devices.
 
-- **Store launch** (needs Chris's accounts): Play closed test → production, App Store / TestFlight. See `docs/release/STORE_RUNBOOK.md`.
-- On-device check (development build; an SDK 57 Expo Go may not be in the stores) of 0.6.0 + 0.7.0 (motion, rotation, Fold two-pane, scan, Plus purchase in a dev build).
-- Everything previously planned here (two-pane foldable layout, "use it all" in the UI, expanded Swap table, Pantry expiry editing, barcode → product name) shipped in 0.5.0–0.7.0.
+- **Merge** PRs #1 → #2 → #3 → #4 into `main`.
+- **Repo settings:** add the four `ANDROID_*` signing secrets; Settings ▸ Pages ▸ Source: GitHub Actions.
+- **Device test** on the Galaxy Z Fold 5 and iPhone 17 Pro Max (`docs/DEVICE_TEST_PLAN.md`).
+- **Store launch:** Play closed test → production, App Store / TestFlight, Plus price (`docs/release/STORE_RUNBOOK.md`).
+- **Native iOS sideload** once an Apple Developer account exists (the PWA covers iOS until then).
+- When moving to Expo SDK 58: drop `ios.enableSceneSupport` (built in from SDK 58).
