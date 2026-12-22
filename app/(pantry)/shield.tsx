@@ -69,7 +69,7 @@ export default function Shield() {
       </Text>
       <View style={{ flexDirection: "row", gap: 8 }}>
         <TextInput
-          style={[inputStyle, { flex: 1 }]}
+          style={[inputStyle, { flex: 1, minWidth: 0 }]}
           placeholder="e.g. red 40"
           placeholderTextColor={colors.secondaryLabel as string}
           value={term}

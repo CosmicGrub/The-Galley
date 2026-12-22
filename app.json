@@ -2,8 +2,9 @@
   "expo": {
     "name": "Galley",
     "slug": "galley",
-    "version": "0.7.0",
+    "version": "0.8.0",
     "orientation": "default",
+    "icon": "./assets/icon.png",
     "scheme": "galley",
     "userInterfaceStyle": "automatic",
     "ios": {
@@ -19,7 +20,8 @@
     "android": {
       "package": "com.galley.app",
       "adaptiveIcon": {
-        "backgroundColor": "#FBF7F0"
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#C2562B"
       },
       "permissions": [
         "android.permission.CAMERA"
@@ -68,6 +70,17 @@
     ],
     "experiments": {
       "typedRoutes": true
+    },
+    "web": {
+      "output": "single",
+      "bundler": "metro",
+      "name": "Galley",
+      "shortName": "Galley",
+      "description": "Offline-first, allergy-aware kitchen companion: one thing to make from what you have.",
+      "lang": "en",
+      "themeColor": "#C2562B",
+      "backgroundColor": "#FBF7F0",
+      "favicon": "./public/icons/favicon-64.png"
     }
   }
 }

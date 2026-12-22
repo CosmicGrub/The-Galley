@@ -52,6 +52,12 @@ function PostCook() {
   // — photo capture must never block finishing the log, per the design
   // spec's "Error handling" section.
   const persistPhoto = async (uri: string) => {
+    // Web/PWA: the picker returns a self-contained data: URL and there is no
+    // document directory, so store it as-is (IndexedDB holds the journal).
+    if (process.env.EXPO_OS === "web") {
+      if (uri.startsWith("data:")) setPhotoUri(uri);
+      return;
+    }
     try {
       await FileSystem.makeDirectoryAsync(PHOTO_DIR, { intermediates: true });
       const extMatch = /\.(\w+)$/.exec(uri.split("?")[0]);

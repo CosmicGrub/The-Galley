@@ -64,9 +64,9 @@ export default function Tare() {
         <TextInput style={inputStyle} value={store} onChangeText={setStore}
           placeholder="Store name" placeholderTextColor={colors.secondaryLabel as string} accessibilityLabel="Store name" />
         <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-          <TextInput style={[inputStyle, { flex: 2 }]} value={item} onChangeText={setItem} autoCapitalize="none"
+          <TextInput style={[inputStyle, { flex: 2, minWidth: 0 }]} value={item} onChangeText={setItem} autoCapitalize="none"
             placeholder="Item" placeholderTextColor={colors.secondaryLabel as string} onSubmitEditing={addLine} accessibilityLabel="Item" />
-          <TextInput style={[inputStyle, { flex: 1 }]} value={price} onChangeText={setPrice}
+          <TextInput style={[inputStyle, { flex: 1, minWidth: 0 }]} value={price} onChangeText={setPrice}
             placeholder={remembered ? `$${remembered.toFixed(2)}` : "$"} placeholderTextColor={colors.secondaryLabel as string}
             keyboardType="decimal-pad" onSubmitEditing={addLine} accessibilityLabel="Price" />
         </View>

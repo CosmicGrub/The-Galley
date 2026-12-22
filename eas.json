@@ -15,6 +15,9 @@
       "distribution": "internal",
       "android": {
         "buildType": "apk"
+      },
+      "env": {
+        "EXPO_PUBLIC_GALLEY_PLUS_PREVIEW": "1"
       }
     },
     "production": {
