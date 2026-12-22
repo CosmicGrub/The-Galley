@@ -8,6 +8,13 @@ The format follows Keep-a-Changelog; this project uses semantic-ish versioning w
 
 ---
 
+## [Unreleased]
+
+### Fixed
+- **Android header overlap:** on every tab, the first content slid under the transparent header and status bar. Android now gets the solid, compact header the web build already uses; iOS keeps its native large titles.
+
+---
+
 ## [0.8.0] — 2026-12-19  *(current)*
 
 "Everywhere" release: Galley now ships to **Android, iOS, Windows and Linux** from one codebase. Android gets a sideloadable **APK** built by GitHub Actions; iOS, Windows and Linux get an installable, fully **offline PWA** (Add to Home Screen on iPhone/iPad until a native build can be sideloaded; Install from Edge/Chrome on Windows and Linux). Full guide: `docs/PLATFORMS.md`.
