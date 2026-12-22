@@ -54,7 +54,7 @@ export default function Pantry() {
       <View style={{ flexDirection: "row", gap: 8 }}>
         <TextInput
           style={[inputStyle, { flex: 1, minWidth: 0 }]}
-          placeholder="Add an ingredient…"
+          placeholder="Ingredient"
           placeholderTextColor={colors.secondaryLabel as string}
           value={text}
           onChangeText={setText}
