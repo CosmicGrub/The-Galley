@@ -1,7 +1,8 @@
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
 import { Text, View, TextInput, Pressable } from "react-native";
 import { useRouter } from "expo-router";
 import * as Haptics from "expo-haptics";
+import { leave } from "@/components/leave";
 import { useRecipes } from "@/components/recipes-provider";
 import { CookingMethod, Recipe } from "@/domain/types";
 import { parseIngredientLine } from "@/domain/parse";
@@ -20,8 +21,11 @@ export default function NewRecipe() {
   const [ingredients, setIngredients] = useState("");
   const [steps, setSteps] = useState("");
 
+  const saved = useRef(false);
+
   const save = () => {
-    if (!title.trim()) return;
+    if (!title.trim() || saved.current) return;
+    saved.current = true; // a second tap while the screen closes must not add it twice
     const ing = ingredients.split("\n").map(parseIngredientLine).filter(Boolean) as Recipe["ingredients"];
     const recipe: Recipe = {
       id: "user-" + title.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-") + "-" + Date.now().toString(36),
@@ -35,7 +39,7 @@ export default function NewRecipe() {
     };
     if (process.env.EXPO_OS === "ios") void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     addRecipe(recipe);
-    router.back();
+    leave(router);
   };
 
   return (

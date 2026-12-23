@@ -18,7 +18,14 @@ const ALIASES: Record<string, string> = {
   "capsicum": "bell pepper",
   "bell peppers": "bell pepper",
   "passata": "tomato sauce",
+  "chickpea": "chickpeas",
   "tinned tomatoes": "canned tomatoes",
+  "tinned tomato": "canned tomatoes",
+  "canned tomato": "canned tomatoes",
+  // names saved by versions that stripped the "s" from "-us" words
+  "hummu": "hummus",
+  "couscou": "couscous",
+  "asparagu": "asparagus",
   "parmigiano": "parmesan",
   "parmigiano reggiano": "parmesan",
   "parmesan cheese": "parmesan",
@@ -60,7 +67,7 @@ const ALIASES: Record<string, string> = {
 function depluralize(s: string): string {
   if (s.endsWith("ies")) return s.slice(0, -3) + "y";
   if (s.endsWith("oes")) return s.slice(0, -2);
-  if (s.endsWith("s") && !s.endsWith("ss")) return s.slice(0, -1);
+  if (s.endsWith("s") && !s.endsWith("ss") && !s.endsWith("us")) return s.slice(0, -1);
   return s;
 }
 

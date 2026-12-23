@@ -7,6 +7,7 @@
 
 import { Recipe, PantryItem, MatchResult, RecipeIngredient, RecipeFilter } from "./types";
 import { normalize } from "./normalize";
+import { isExpired } from "./expiry";
 
 interface MatchOptions {
   assumeStaples?: boolean; // treat salt/oil/water as always on hand
@@ -58,7 +59,8 @@ export function matchRecipes(
       if (have.has(key)) {
         usesCount++;
         const item = have.get(key)!;
-        if (item.perishable && item.expiresAt && item.expiresAt - now <= SOON) {
+        // Food that's already expired earns no "use it up" bonus.
+        if (item.perishable && item.expiresAt && item.expiresAt - now <= SOON && !isExpired(item, now)) {
           usesPerishable++;
         }
       } else if (assumeStaples && ing.staple) {

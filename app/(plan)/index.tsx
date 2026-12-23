@@ -5,6 +5,8 @@ import Animated from "react-native-reanimated";
 import { usePantry } from "@/components/pantry-provider";
 import { useRecipes } from "@/components/recipes-provider";
 import { useShopping } from "@/components/shopping-provider";
+import { useShield } from "@/components/shield-provider";
+import { ShieldBadge } from "@/components/shield-badge";
 import { planMeals } from "@/domain/plan";
 import { useItAll } from "@/domain/combo";
 import { normalize } from "@/domain/normalize";
@@ -12,16 +14,17 @@ import { loadPlanSettings, savePlanSettings } from "@/store/storage";
 import { colors } from "@/theme/colors";
 import { enterItem, layout } from "@/theme/motion";
 import { haptics } from "@/components/haptics";
-import { Card, Chip, PrimaryButton, Screen, Grid, Segmented, SectionLabel, HeroCard, EmptyState } from "@/components/ui";
+import { Card, Chip, PrimaryButton, Screen, Grid, Segmented, SectionLabel, HeroCard, EmptyState, SkeletonCard } from "@/components/ui";
 
 export default function PlanScreen() {
   return <PlusGate feature="plan"><Plan /></PlusGate>;
 }
 
 function Plan() {
-  const { pantry } = usePantry();
+  const { pantry, ready } = usePantry();
   const { recipes } = useRecipes();
   const shopping = useShopping();
+  const { verdict, status: shieldStatus } = useShield();
   const [nights, setNights] = useState(3);
   // Don't let the async settings load clobber a choice the user already made.
   const touched = useRef(false);
@@ -32,8 +35,10 @@ function Plan() {
   }, []);
   const setNightsPersist = (n: number) => { touched.current = true; setNights(n); void savePlanSettings({ nights: n }); };
 
-  const plan = useMemo(() => planMeals(pantry, recipes, nights), [pantry, recipes, nights]);
-  const combo = useMemo(() => useItAll(pantry, recipes, 3), [pantry, recipes]);
+  // Same rule as Cook: recipes the shield says to avoid are never suggested.
+  const allowed = useMemo(() => recipes.filter((r) => verdict(r).status !== "avoid"), [recipes, verdict]);
+  const plan = useMemo(() => planMeals(pantry, allowed, nights), [pantry, allowed, nights]);
+  const combo = useMemo(() => useItAll(pantry, allowed, 3), [pantry, allowed]);
   // Derived, not stored: if the list is cleared in Tare or the gaps change,
   // the button comes back on its own.
   const added = useMemo(() => {
@@ -41,6 +46,8 @@ function Plan() {
     const have = new Set(shopping.list.map((x) => normalize(x)));
     return plan.gaps.every((g) => have.has(normalize(g)));
   }, [plan.gaps, shopping.list]);
+
+  if (!ready || shieldStatus === "loading") return <Screen><SkeletonCard lines={3} /><SkeletonCard lines={3} /></Screen>;
 
   return (
     <Screen>
@@ -78,6 +85,7 @@ function Plan() {
                   {night.makeable
                     ? <Chip label="✓ have everything" tone="good" />
                     : <Chip label={`need: ${night.missing.join(", ")}`} tone="warn" />}
+                  <ShieldBadge title={night.recipe.title} verdict={verdict(night.recipe)} />
                 </View>
               </Card>
             </Animated.View>
@@ -98,7 +106,10 @@ function Plan() {
           }>
             <View style={{ gap: 8 }}>
               {combo.combo.map((r) => (
-                <Text key={r.id} selectable style={{ color: colors.label, fontSize: 16, fontWeight: "600" }}>🍳 {r.title}</Text>
+                <View key={r.id} style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
+                  <Text selectable style={{ color: colors.label, fontSize: 16, fontWeight: "600", flex: 1 }}>🍳 {r.title}</Text>
+                  <ShieldBadge title={r.title} verdict={verdict(r)} />
+                </View>
               ))}
             </View>
           </HeroCard>

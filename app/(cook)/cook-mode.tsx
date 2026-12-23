@@ -14,26 +14,30 @@
 // journal-logging flow (built in a parallel step; not this file's concern).
 
 import { usePlus } from "@/components/plus-provider";
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Text, View, ScrollView } from "react-native";
 import Animated, {
   SlideInLeft, SlideInRight, ReduceMotion, useAnimatedStyle, useSharedValue, withSpring, withRepeat, withTiming,
   useReducedMotion, cancelAnimation,
 } from "react-native-reanimated";
 import { useLocalSearchParams, useRouter } from "expo-router";
+import { activateKeepAwakeAsync, deactivateKeepAwake } from "expo-keep-awake";
 import { usePantry } from "@/components/pantry-provider";
 import { useRecipes } from "@/components/recipes-provider";
 import { parseStepTimer } from "@/domain/cookjournal";
+import { scaleRecipe } from "@/domain/convert";
+import { leave } from "@/components/leave";
+import { prepareTimerAlert, timerAlert } from "@/components/timer-alert";
 import { colors, gradients, shadows } from "@/theme/colors";
 import { SPRING } from "@/theme/motion";
 import { useBreakpoint } from "@/theme/layout";
 import { haptics } from "@/components/haptics";
-import { PrimaryButton, SecondaryButton, LinkText, PressableScale, Skeleton, EmptyState } from "@/components/ui";
+import { Chip, PrimaryButton, SecondaryButton, LinkText, PressableScale, Skeleton, EmptyState } from "@/components/ui";
 
 export default function CookMode() {
   const router = useRouter();
   const { plus } = usePlus();
-  const { recipeId } = useLocalSearchParams<{ recipeId?: string }>();
+  const { recipeId, servings } = useLocalSearchParams<{ recipeId?: string; servings?: string }>();
   const id = Array.isArray(recipeId) ? recipeId[0] : recipeId;
 
   const { recipes, ready } = useRecipes();
@@ -49,7 +53,15 @@ export default function CookMode() {
   // A route instance can in principle be reused for a different recipeId
   // (expo-router doesn't remount on param changes) — reset to the first step
   // whenever the id this screen is showing changes.
-  useEffect(() => { setIndex(0); setFinishing(false); }, [id]);
+  const timers = useStepTimers();
+  const resetTimers = timers.reset;
+  useEffect(() => { setIndex(0); setFinishing(false); resetTimers(); }, [id, resetTimers]);
+
+  // Flour on your hands and a dark phone don't mix.
+  useEffect(() => {
+    activateKeepAwakeAsync("cook-mode").catch(() => {});
+    return () => { deactivateKeepAwake("cook-mode").catch(() => {}); };
+  }, []);
 
   const steps = recipe?.steps ?? [];
   const progress = useSharedValue(0);
@@ -58,7 +70,7 @@ export default function CookMode() {
   }, [index, steps.length, progress]);
   const bar = useAnimatedStyle(() => ({ width: `${progress.value * 100}%` }));
 
-  const close = () => { haptics.select(); router.back(); };
+  const close = () => { haptics.select(); leave(router); };
 
   if (!ready) {
     return (
@@ -99,10 +111,12 @@ export default function CookMode() {
     if (finishing) return;
     setFinishing(true);
     haptics.success();
-    made(recipe);
+    const cooked = Number(servings);
+    made(cooked > 0 ? scaleRecipe(recipe, cooked / recipe.servings) : recipe);
     // The photo/rating journal is part of Galley Plus; without it, just close.
-    if (plus.unlocked) router.push({ pathname: "/post-cook", params: { recipeId: recipe.id } });
-    else router.back();
+    // Replace, so Back from the photo step doesn't land on a finished Cook Mode.
+    if (plus.unlocked) router.replace({ pathname: "/post-cook", params: { recipeId: recipe.id } });
+    else leave(router);
   };
 
   const entering = (dir === 1 ? SlideInRight : SlideInLeft)
@@ -130,6 +144,15 @@ export default function CookMode() {
           </View>
         </View>
 
+        {/* Timers left on other steps keep going: show them, and jump back on tap. */}
+        {timers.active.filter((i) => i !== index).map((i) => (
+          <View key={i} style={{ alignItems: "center" }}>
+            <Chip tone="accent" label={`⏱ Step ${i + 1} · ${timers.finished(i) ? "time's up" : clock(timers.remaining(i, 0))}`}
+              accessibilityLabel={`Timer for step ${i + 1}. Go to that step.`}
+              onPress={() => { haptics.select(); setDir(i < index ? -1 : 1); setIndex(i); }} />
+          </View>
+        ))}
+
         <View style={{ flex: 1, justifyContent: "center", gap: 22 }}>
           <Text selectable style={{ color: colors.accent, fontSize: 14, fontWeight: "800", textAlign: "center", textTransform: "uppercase", letterSpacing: 0.8 }}>
             {recipe.title}
@@ -140,9 +163,8 @@ export default function CookMode() {
             </Text>
             {timerSeconds != null && (
               <View style={{ alignItems: "center" }}>
-                {/* Keyed on the step index so its own start/stop state resets
-                    whenever the visible step changes. */}
-                <StepTimer key={index} seconds={timerSeconds} />
+                <StepTimer remaining={timers.remaining(index, timerSeconds)} running={timers.running(index)}
+                  onToggle={() => timers.toggle(index, timerSeconds)} />
               </View>
             )}
           </Animated.View>
@@ -165,36 +187,60 @@ export default function CookMode() {
   );
 }
 
-// Per-step countdown. Tracks an absolute end time instead of decrementing once
-// a second: JS timers pause when the phone locks or the app goes to the
-// background, so the old setInterval countdown fell behind real time exactly
-// when people walk away from the stove.
-function StepTimer({ seconds }: { seconds: number }) {
-  const [remaining, setRemaining] = useState(seconds);
-  const [running, setRunning] = useState(false);
-  const endAt = useRef<number | null>(null);
-  const reduced = useReducedMotion();
-  const pulse = useSharedValue(1);
+const clock = (seconds: number) =>
+  `${String(Math.floor(seconds / 60)).padStart(2, "0")}:${String(seconds % 60).padStart(2, "0")}`;
+
+interface Timer { left: number; endAt: number | null } // left is only read while paused
+
+// One countdown per step, kept here rather than in the step so moving to the next
+// step doesn't lose it. Tracks absolute end times instead of decrementing once a
+// second: JS timers pause when the phone locks or the app goes to the background,
+// so a plain countdown fell behind exactly when people walk away from the stove.
+function useStepTimers() {
+  const [timers, setTimers] = useState<Record<number, Timer>>({});
+  const [now, setNow] = useState(() => Date.now());
+  const anyRunning = Object.values(timers).some((t) => t.endAt != null);
 
   useEffect(() => {
-    if (!running) return;
+    if (!anyRunning) return;
     const tick = () => {
-      const left = Math.max(0, Math.ceil(((endAt.current ?? Date.now()) - Date.now()) / 1000));
-      setRemaining(left);
+      const at = Date.now();
+      setNow(at);
+      const done = Object.keys(timers).map(Number).filter((i) => timers[i].endAt != null && timers[i].endAt! <= at);
+      if (!done.length) return;
+      setTimers((cur) => ({ ...cur, ...Object.fromEntries(done.map((i) => [i, { left: 0, endAt: null }])) }));
+      timerAlert();
     };
-    tick();
     const t = setInterval(tick, 250);
     return () => clearInterval(t);
-  }, [running]);
+  }, [anyRunning, timers]);
 
-  // Auto-stop (and a completion buzz) once the countdown hits zero.
-  useEffect(() => {
-    if (running && remaining === 0) {
-      setRunning(false);
-      endAt.current = null;
-      haptics.success();
-    }
-  }, [running, remaining]);
+  const remaining = (i: number, seconds: number) => {
+    const t = timers[i];
+    if (!t) return seconds;
+    return t.endAt == null ? t.left : Math.max(0, Math.ceil((t.endAt - now) / 1000));
+  };
+  const running = (i: number) => timers[i]?.endAt != null;
+  const toggle = (i: number, seconds: number) => {
+    haptics.tap();
+    prepareTimerAlert();
+    const at = Date.now();
+    const left = remaining(i, seconds);
+    setNow(at);
+    setTimers((cur) => ({
+      ...cur,
+      [i]: running(i) ? { left, endAt: null } : { left, endAt: at + (left || seconds) * 1000 }, // 0 left: restart
+    }));
+  };
+  const finished = (i: number) => timers[i] != null && timers[i].endAt == null && timers[i].left === 0;
+  const active = Object.keys(timers).map(Number).filter((i) => running(i) || finished(i));
+  const reset = useCallback(() => setTimers({}), []);
+  return { remaining, running, finished, toggle, active, reset };
+}
+
+function StepTimer({ remaining, running, onToggle }: { remaining: number; running: boolean; onToggle: () => void }) {
+  const reduced = useReducedMotion();
+  const pulse = useSharedValue(1);
 
   useEffect(() => {
     if (running && !reduced) {
@@ -206,28 +252,12 @@ function StepTimer({ seconds }: { seconds: number }) {
   }, [running, reduced, pulse]);
   const ring = useAnimatedStyle(() => ({ transform: [{ scale: pulse.value }] }));
 
-  const toggle = () => {
-    haptics.tap();
-    if (running) {
-      endAt.current = null;
-      setRunning(false);
-      return;
-    }
-    const start = remaining === 0 ? seconds : remaining; // restart after finishing
-    setRemaining(start);
-    endAt.current = Date.now() + start * 1000;
-    setRunning(true);
-  };
-
-  const mm = String(Math.floor(remaining / 60)).padStart(2, "0");
-  const ss = String(remaining % 60).padStart(2, "0");
-
   return (
     <Animated.View style={ring}>
       <PressableScale
-        onPress={toggle}
+        onPress={onToggle}
         accessibilityRole="button"
-        accessibilityLabel={`Step timer, ${mm} minutes ${ss} seconds remaining. ${running ? "Pause" : "Start"}.`}
+        accessibilityLabel={`Step timer, ${Math.floor(remaining / 60)} minutes ${remaining % 60} seconds remaining. ${running ? "Pause" : "Start"}.`}
         style={{
           flexDirection: "row", alignItems: "center", gap: 12, alignSelf: "center",
           paddingHorizontal: 22, paddingVertical: 14, borderRadius: 999,
@@ -238,7 +268,7 @@ function StepTimer({ seconds }: { seconds: number }) {
         }}
       >
         <Text style={{ color: running ? colors.onAccent : colors.label, fontSize: 24, fontWeight: "800", fontVariant: ["tabular-nums"] }}>
-          ⏱ {mm}:{ss}
+          ⏱ {clock(remaining)}
         </Text>
         <Text style={{ color: running ? colors.onAccent : colors.accent, fontSize: 15, fontWeight: "800" }}>
           {running ? "Pause" : remaining === 0 ? "Restart" : "Start"}

@@ -109,7 +109,7 @@ export default function Pantry() {
           <Animated.View layout={layout} style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
             {soon.map(({ p, d }) => (
               <Chip key={p.name} animated tone="warn"
-                label={`${p.name} · ${d! <= 0 ? "use now" : `${d}d`}`}
+                label={`${p.name} · ${d! < 0 ? "expired" : d === 0 ? "use now" : `${d}d`}`}
                 accessibilityLabel={`Edit ${p.name}, ${expiryLabel(d)}`}
                 onPress={() => openEditor(p)} />
             ))}
@@ -154,7 +154,7 @@ function ItemEditor({ item, onClose, onSave, onRemove }: {
   onRemove: (item: PantryItem) => void;
 }) {
   // Mounted fresh (keyed by name) for each item, so initial state comes straight from it.
-  const initialDays = (() => { const d = daysLeft(item.expiresAt); return d == null ? null : Math.max(0, d); })();
+  const initialDays = daysLeft(item.expiresAt); // below 0: already expired
   const [days, setDays] = useState<number | null>(initialDays);
   const [qty, setQty] = useState(item.qty != null ? String(item.qty) : "");
   const [unit, setUnit] = useState<Unit | null>(item.unit ?? null);
@@ -172,7 +172,7 @@ function ItemEditor({ item, onClose, onSave, onRemove }: {
     <BottomSheet visible onClose={onClose} title={item.name} accessibilityLabel={`Edit ${item.name}`}>
       <SectionLabel>Expires</SectionLabel>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
-        <Stepper value={days ?? 0} min={0} max={365} label="days left" onChange={(v) => setDays(v)} />
+        <Stepper value={Math.max(0, days ?? 0)} min={0} max={365} label="days left" onChange={(v) => setDays(v)} />
         <Text style={{ color: days != null && days <= 2 ? colors.warn : colors.label, fontWeight: "800", fontSize: 16 }}>
           {expiryLabel(days)}
         </Text>

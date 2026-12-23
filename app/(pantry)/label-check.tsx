@@ -1,26 +1,27 @@
 import React, { useState } from "react";
-import { Text, TextInput, View } from "react-native";
-import * as Haptics from "expo-haptics";
+import { ColorValue, Text, TextInput, View } from "react-native";
+import { haptics } from "@/components/haptics";
+import { NO_MATCH_COPY } from "@/components/shield-badge";
 import { useShield } from "@/components/shield-provider";
 import { checkLabelText, ShieldStatus, ShieldVerdict } from "@/domain/shield";
 import { colors } from "@/theme/colors";
 import { Card, PrimaryButton, Screen } from "@/components/ui";
 
-// Same three-state palette as the Cook screen's ShieldBadge (colors.danger
+// Same three states as ShieldBadge (colors.danger
 // distinguishes "avoid" from "caution" instead of sharing warn's amber).
-const STATUS_COPY: Record<ShieldStatus, { label: string; color: string }> = {
-  safe: { label: "✓ Safe", color: colors.good },
-  caution: { label: "⚠ Caution", color: colors.warn },
+const STATUS_COPY: Record<ShieldStatus, { label: string; color: ColorValue }> = {
+  safe: { label: "No known match", color: colors.label },
+  caution: { label: "⚠ Check first", color: colors.warn },
   avoid: { label: "⛔ Avoid", color: colors.danger },
 };
 
 export default function LabelCheck() {
-  const { profile } = useShield();
+  const { profile, status, active } = useShield();
   const [text, setText] = useState("");
   const [verdict, setVerdict] = useState<ShieldVerdict | null>(null);
 
   const check = () => {
-    if (process.env.EXPO_OS === "ios") void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    haptics.tap();
     setVerdict(checkLabelText(text, profile));
   };
 
@@ -36,11 +37,14 @@ export default function LabelCheck() {
         placeholder="Paste the ingredient list here…"
         placeholderTextColor={colors.secondaryLabel as string}
         value={text}
-        onChangeText={setText}
+        onChangeText={(t) => { setText(t); setVerdict(null); }}
+        accessibilityLabel="Ingredient list"
         multiline
       />
 
-      <PrimaryButton title="Check" onPress={check} disabled={!text.trim()} />
+      <PrimaryButton title="Check" onPress={check} disabled={!text.trim() || status !== "ready" || !active} />
+      {status === "failed" && <Text style={noteStyle}>Galley couldn't read your shield, so it can't check labels. Close and reopen the app.</Text>}
+      {!active && <Text style={noteStyle}>Your shield is empty. Pick what you avoid in Shield first, then check a label.</Text>}
 
       {verdict && (
         <Card>
@@ -55,7 +59,7 @@ export default function LabelCheck() {
             </View>
           ) : (
             <Text style={{ color: colors.secondaryLabel, marginTop: 10, fontSize: 15 }}>
-              No conflicts found with your shield.
+              {NO_MATCH_COPY}
             </Text>
           )}
         </Card>
@@ -64,4 +68,5 @@ export default function LabelCheck() {
   );
 }
 
+const noteStyle = { color: colors.warn, fontSize: 15, fontWeight: "600" as const };
 const inputStyle = { backgroundColor: colors.card, borderWidth: 1, borderColor: colors.separator, borderRadius: 12, borderCurve: "continuous" as const, padding: 14, fontSize: 16, color: colors.label };

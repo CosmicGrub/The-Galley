@@ -11,6 +11,7 @@ import { colors, gradients, shadows } from "@/theme/colors";
 import { SPRING, enterChip, exitChip } from "@/theme/motion";
 import { useBreakpoint } from "@/theme/layout";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useStorageFailed } from "@/components/use-persisted";
 import { haptics } from "@/components/haptics";
 
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
@@ -230,8 +231,23 @@ export function Screen({ children, gap = 14 }: { children: React.ReactNode; gap?
       keyboardDismissMode="on-drag"
       contentContainerStyle={{ paddingHorizontal: gutter, paddingTop: 8, paddingBottom: 72, alignItems: "center" }}
     >
-      <View style={{ width: "100%", maxWidth, gap }}>{children}</View>
+      <View style={{ width: "100%", maxWidth, gap }}>
+        <StorageNotice />
+        {children}
+      </View>
     </ScrollView>
+  );
+}
+
+/** Shown on every screen if saved data couldn't be read: nothing is overwritten, but nothing is kept either. */
+function StorageNotice() {
+  if (!useStorageFailed()) return null;
+  return (
+    <Card style={{ backgroundColor: colors.warnWash, borderColor: "transparent" }}>
+      <Text selectable accessibilityRole="alert" style={{ color: colors.warn, fontWeight: "700", fontSize: 15, lineHeight: 21 }}>
+        Galley couldn't read some of your saved data. Nothing was deleted, but changes to it won't be kept. Close and reopen the app.
+      </Text>
+    </Card>
   );
 }
 
@@ -329,25 +345,18 @@ export function Stepper({ value, min, max, onChange, label = "servings" }: {
 }) {
   return (
     <View
-      accessibilityRole="adjustable"
-      accessibilityLabel={`${value} ${label}`}
-      accessibilityActions={[{ name: "increment" }, { name: "decrement" }]}
-      onAccessibilityAction={(e) => {
-        if (e.nativeEvent.actionName === "increment") onChange(Math.min(max, value + 1));
-        if (e.nativeEvent.actionName === "decrement") onChange(Math.max(min, value - 1));
-      }}
       style={{
         flexDirection: "row", alignItems: "center", gap: 4, borderRadius: 999,
         paddingHorizontal: 4, paddingVertical: 4, backgroundColor: colors.accentWash,
       }}
     >
       <PressableScale onPress={() => { haptics.select(); onChange(Math.max(min, value - 1)); }} hitSlop={8}
-        disabled={value <= min} style={stepBtn}>
+        disabled={value <= min} accessibilityRole="button" accessibilityLabel={`Decrease ${label}, now ${value}`} style={stepBtn}>
         <Text style={{ fontSize: 18, color: colors.accent, fontWeight: "800" }}>−</Text>
       </PressableScale>
       <Text style={{ fontSize: 16, fontWeight: "800", color: colors.label, fontVariant: ["tabular-nums"], minWidth: 24, textAlign: "center" }}>{value}</Text>
       <PressableScale onPress={() => { haptics.select(); onChange(Math.min(max, value + 1)); }} hitSlop={8}
-        disabled={value >= max} style={stepBtn}>
+        disabled={value >= max} accessibilityRole="button" accessibilityLabel={`Increase ${label}, now ${value}`} style={stepBtn}>
         <Text style={{ fontSize: 18, color: colors.accent, fontWeight: "800" }}>+</Text>
       </PressableScale>
     </View>
@@ -439,6 +448,7 @@ export function BottomSheet({ visible, onClose, title, children, accessibilityLa
         >
           {!isWide && <View style={{ alignSelf: "center", width: 40, height: 5, borderRadius: 3, backgroundColor: colors.separator }} />}
           <ScrollView
+            style={{ flexShrink: 1 }}
             keyboardShouldPersistTaps="handled"
             keyboardDismissMode="on-drag"
             contentContainerStyle={{

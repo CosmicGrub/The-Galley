@@ -7,7 +7,9 @@ const CACHE = "galley-" + VERSION;
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
-    caches.open(CACHE).then((c) => c.addAll(PRECACHE)).then(() => self.skipWaiting()),
+    caches.open(CACHE).then((c) => 
+      // "reload" skips the browser's HTTP cache, so a new release never precaches old files.
+      c.addAll(PRECACHE.map((u) => new Request(u, { cache: "reload" })))).then(() => self.skipWaiting()),
   );
 });
 
@@ -35,6 +37,8 @@ self.addEventListener("fetch", (event) => {
         .then((res) => {
           // A host error page (e.g. 503) must never replace the working shell.
           if (!res.ok) return cachedShell().then((r) => r || res);
+          // Opening an image or JSON file directly is a navigation too; only pages are the shell.
+          if (!(res.headers.get("content-type") || "").includes("text/html")) return res;
           const copy = res.clone();
           caches.open(CACHE).then((c) => c.put(BASE + "/index.html", copy)).catch(() => {});
           return res;

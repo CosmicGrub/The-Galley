@@ -5,6 +5,7 @@
 // matcher.ts/shield.ts. See docs/superpowers/specs/2026-08-10-cook-journal-design.md
 // ("Data model", "Domain: step timers").
 
+import { QTY_PATTERN, parseQuantity } from "./parse";
 export interface JournalEntry {
   id: string;            // unique per log event, not per recipe
   recipeId: string;
@@ -137,8 +138,9 @@ const DURATION_UNIT_SECONDS: Record<string, number> = {
   second: 1, seconds: 1, sec: 1, secs: 1,
 };
 
-const DURATION_RE =
-  /(\d+(?:\.\d+)?)(?:\s*[-–—]\s*\d+(?:\.\d+)?)?\s*(hours?|hrs?|minutes?|mins?|seconds?|secs?)\b/i;
+const DURATION_RE = new RegExp(
+  `(${QTY_PATTERN})(?:\\s*(?:[-–—]|to)\\s*${QTY_PATTERN})?[\\s-]*(hours?|hrs?|minutes?|mins?|seconds?|secs?)\\b`, "i",
+);
 
 // Seconds, or null when no duration phrase is found. Never throws —
 // unparseable/non-string input just means no timer chip shows, mirroring
@@ -148,8 +150,8 @@ export function parseStepTimer(stepText: string): number | null {
   const m = stepText.match(DURATION_RE);
   if (!m) return null;
 
-  const value = parseFloat(m[1]);
-  if (!Number.isFinite(value)) return null;
+  const value = parseQuantity(m[1]);
+  if (value == null) return null;
 
   const multiplier = DURATION_UNIT_SECONDS[m[2].toLowerCase()];
   if (!multiplier) return null;

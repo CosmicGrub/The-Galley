@@ -13,3 +13,8 @@ export const kv: KV = {
   getItem: (key) => Storage.getItem(key),
   setItem: (key, value) => Storage.setItem(key, value),
 };
+
+/** Another tab changed the store. Only the web build has tabs, so this never fires here. */
+export function onExternalChange(_listener: () => void): () => void {
+  return () => {};
+}

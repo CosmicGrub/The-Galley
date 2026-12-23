@@ -7,7 +7,7 @@ import { useItAll } from "../src/domain/combo";
 import { planMeals } from "../src/domain/plan";
 import { shelfLifeDays, defaultExpiry } from "../src/domain/shelflife";
 import { parseQuantity, parseIngredientLine } from "../src/domain/parse";
-import { verdictForRecipe, checkLabelText, ShieldProfile } from "../src/domain/shield";
+import { verdictForRecipe, verdictForSwap, checkLabelText, ShieldProfile } from "../src/domain/shield";
 import {
   makeEntry, addEntry, entriesFor, timesCooked, lastCookedAt, allCookedRecipeIds,
   parseStepTimer, JournalEntry, CookJournal,
@@ -234,6 +234,79 @@ const whitespaceLabelVerdict = checkLabelText("   \n\t  ", emptyShieldProfile);
 ok("checkLabelText(whitespace-only) -> status 'safe', not an error",
    whitespaceLabelVerdict.status === "safe" && whitespaceLabelVerdict.matchedAllergens.length === 0);
 
+console.log("\n[shield] what labels and ingredients really say");
+const ALL_ALLERGENS = ["milk", "egg", "fish", "shellfish", "tree-nut", "peanut", "gluten", "soy", "sesame"];
+const avoidAll: ShieldProfile = { avoid: ALL_ALLERGENS, severities: {}, customRules: [] };
+// Text -> [allergens that must be found, status when avoiding everything].
+const LABELS: [string, string, "safe" | "caution" | "avoid"][] = [
+  ["Contains: Wheat", "gluten", "avoid"], ["CONTAINS SOY", "soy", "avoid"], ["soybeans", "soy", "avoid"],
+  ["soy lecithin", "soy,egg", "avoid"], ["rye", "gluten", "avoid"], ["barley malt", "gluten", "avoid"],
+  ["semolina", "gluten", "avoid"], ["couscous", "gluten", "avoid"], ["whey", "milk", "avoid"],
+  ["sodium caseinate", "milk", "avoid"], ["lactose", "milk", "avoid"], ["buttermilk", "milk", "avoid"],
+  ["ghee", "milk", "avoid"], ["cheddar cheese", "milk", "avoid"], ["Crème fraîche", "milk", "avoid"],
+  ["almonds", "tree-nut", "avoid"], ["cashews", "tree-nut", "avoid"], ["may contain tree nuts", "tree-nut", "avoid"],
+  ["fish", "fish", "avoid"], ["anchovies", "fish", "avoid"], ["crab", "shellfish", "avoid"], ["prawns", "shellfish", "avoid"],
+  ["shrimp, peeled", "shellfish", "avoid"], ["salmon fillets", "fish", "avoid"], ["sesame seeds", "sesame", "avoid"],
+  ["albumen", "egg", "avoid"], ["2 egg yolks", "egg", "avoid"], ["miso", "soy,gluten", "avoid"], ["groundnuts", "peanut", "avoid"],
+  ["whole milk", "milk", "avoid"], ["greek yogurt", "milk", "avoid"], ["unsalted butter, melted", "milk", "avoid"],
+  ["whole wheat flour", "gluten", "avoid"], ["MILK*", "milk", "avoid"], ["[milk]", "milk", "avoid"], ["\"milk\"", "milk", "avoid"],
+  ["milk/egg", "milk,egg", "avoid"], ["milk-based", "milk", "avoid"], ["egg-whites", "egg", "avoid"],
+  ["Sugar, salt.\nMILK", "milk", "avoid"], ["eggs, free range", "egg", "avoid"], ["free range eggs", "egg", "avoid"],
+  ["lactose free milk", "milk", "avoid"], ["coconut\nmilk", "tree-nut,milk", "avoid"], ["rice\nflour", "gluten", "avoid"],
+  // the allergen word is there, but it means something else
+  ["peanut butter", "peanut", "avoid"], ["peanut-butter", "peanut", "avoid"], ["coconut milk", "tree-nut", "avoid"],
+  ["almond milk", "tree-nut", "avoid"], ["soy milk", "soy", "avoid"],
+  ["cocoa butter", "", "safe"], ["butter beans", "", "safe"], ["cream of tartar", "", "safe"], ["buckwheat", "", "safe"],
+  ["eggplant", "", "safe"], ["rice flour", "", "safe"], ["rice noodles", "", "safe"], ["corn tortillas", "", "safe"],
+  ["nutmeg", "", "safe"], ["water chestnuts", "", "safe"], ["oyster mushrooms", "", "safe"], ["butternut squash", "", "safe"],
+  ["maltodextrin", "", "safe"], ["glutinous rice", "", "safe"], ["dairy-free", "", "safe"], ["olive oil, salt", "", "safe"],
+  // depends on the brand: never a clear result
+  ["noodles", "gluten", "caution"], ["tortilla", "gluten", "caution"], ["rolled oats", "gluten", "caution"],
+  ["gluten-free bread", "gluten", "caution"], ["vegan cheese", "milk", "caution"], ["dark chocolate", "milk,soy", "caution"],
+];
+for (const [text, want, status] of LABELS) {
+  const v = checkLabelText(text, avoidAll);
+  ok(`${JSON.stringify(text)} -> ${want || "nothing"} (${status})`,
+     v.status === status && [...v.matchedAllergens].sort().join() === want.split(",").filter(Boolean).sort().join());
+}
+ok("recipe ingredients are read the same way as labels",
+   verdictForRecipe({ ...carbonara.recipe, ingredients: [{ name: "shrimp, peeled" }] }, { avoid: ["shellfish"], severities: {}, customRules: [] }).status === "avoid");
+const ruleHits = (term: string, text: string) =>
+  checkLabelText(text, { avoid: [], severities: {}, customRules: [{ term, action: "block" }] }).status === "avoid";
+ok("custom rules survive plurals and line breaks",
+   ruleHits("red peppers", "Red Pepper") && ruleHits("red pepper", "red peppers") && ruleHits("red 40", "colour (Red\n  40)"));
+const swapFor = (from: string, sub: string) => findSwaps(from).find((x) => x.sub === sub)!;
+const avoiding = (id: string): ShieldProfile => ({ avoid: [id], severities: {}, customRules: [] });
+ok("swaps: water + butter is flagged for milk", verdictForSwap(swapFor("milk", "water + butter"), avoiding("milk")).status === "avoid");
+ok("swaps: couscous is flagged for gluten", verdictForSwap(swapFor("rice", "couscous"), avoiding("gluten")).status === "avoid");
+ok("swaps: tamari is flagged for soy", verdictForSwap(swapFor("soy sauce", "tamari"), avoiding("soy")).status === "avoid");
+ok("swaps: replacing egg isn't itself an egg match", verdictForSwap(swapFor("egg", "unsweetened applesauce"), avoiding("egg")).status === "safe");
+
+console.log("\n[council fixes] amounts, timers, expiry, cooking");
+const line = (s: string) => { const i = parseIngredientLine(s)!; return `${i.qty ?? ""}|${i.unit ?? ""}|${i.name}`; };
+ok("1 1/2 cups milk", line("1 1/2 cups milk") === "1.5|cup|milk");
+ok("1½ cups milk", line("1½ cups milk") === "1.5|cup|milk");
+ok("attached units", line("500ml milk") === "500|ml|milk" && line("200g flour") === "200|g|flour");
+ok("'of' is dropped", line("2 cups of milk") === "2|cup|milk");
+ok("percentages and brands stay names", line("2% milk") === "||2% milk" && line("7up") === "||7up");
+ok("ranges take the lower amount", line("2-3 eggs") === "2|count|eggs");
+ok("fraction timers", parseStepTimer("Bake 1/2 hour") === 1800 && parseStepTimer("Simmer 1 1/2 hours") === 5400 && parseStepTimer("Rest 1½ hours") === 5400);
+ok("'5 to 10 minutes' takes the lower", parseStepTimer("Fry 5 to 10 minutes") === 300);
+ok("expired is labelled", expiryLabel(-1) === "expired");
+const milky = (exp: number) => matchRecipes([{ name: "eggs", addedAt: now, perishable: true, expiresAt: exp }], RECIPES, { now })
+  .reduce((n, r) => n + r.usesPerishable, 0);
+ok("expired food earns no use-it-up bonus, food due today does", milky(now - 2 * DAY) === 0 && milky(now) > 0);
+ok("chickpeas, garbanzo and canned tomatoes line up with their plurals",
+   normalize("chickpeas") === normalize("garbanzo beans") && normalize("chickpea") === normalize("chickpeas") &&
+   normalize("canned tomatoes") === normalize("tinned tomatoes") && shelfLifeDays("tinned tomatoes") === 5);
+ok("hummus keeps its s, and items saved as 'hummu' still match", normalize("hummus") === "hummus" && normalize("hummu") === "hummus");
+const twoButters = { ...carbonara.recipe, ingredients: [{ name: "butter", qty: 20, unit: "g" as const }, { name: "butter", qty: 30, unit: "g" as const }] };
+ok("an ingredient listed twice is deducted twice",
+   consume([{ name: "butter", addedAt: now, qty: 100, unit: "g" }], twoButters)[0].qty === 50);
+const threeEggs = { ...carbonara.recipe, ingredients: [{ name: "egg", qty: 3, unit: "count" as const }] };
+const eggRows = consume([{ name: "egg", addedAt: now, qty: 2, unit: "count" }, { name: "eggs", addedAt: now, qty: 6, unit: "count" }], threeEggs);
+ok("two rows of the same thing share the deduction", eggRows.length === 1 && eggRows[0].qty === 5);
+
 console.log("\n[shield] loadShieldProfile() never lets corrupt JSON block app boot");
 // NOTE: src/store/storage.ts is deliberately NOT imported here. It (via
 // `expo-sqlite/kv-store`) transitively imports `react-native`, which contains
@@ -446,6 +519,10 @@ void (async () => {
   ok("fallback copy is read when nothing newer is in memory", (await webKv.getItem("galley:test:fallback")) === "newer");
   await webKv.setItem("galley:test:fallback", "newest");
   ok("write after fallback reads back the latest", (await webKv.getItem("galley:test:fallback")) === "newest");
+  store.set("galley:idb-used", "1");
+  let threw = false;
+  try { await webKv.getItem("galley:test:unreadable"); } catch { threw = true; }
+  ok("a store that held data but can't be opened is an error, not empty", threw);
   delete (globalThis as any).localStorage;
 })().then(() => {
   console.log(`\n==== ${pass} passed, ${fail} failed ====\n`);

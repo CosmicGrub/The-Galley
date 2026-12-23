@@ -25,10 +25,17 @@ export function withExpiryDays(item: PantryItem, days: number | null, now = Date
   return { ...item, perishable: true, expiresAt: now + d * DAY_MS };
 }
 
+/** Past its "use today" day. */
+export function isExpired(item: PantryItem, now = Date.now()): boolean {
+  const d = daysLeft(item.expiresAt, now);
+  return d != null && d < 0;
+}
+
 /** Human label used on chips and in the editor. */
 export function expiryLabel(days: number | null): string {
   if (days == null) return "no expiry";
-  if (days <= 0) return "use today";
+  if (days < 0) return "expired";
+  if (days === 0) return "use today";
   if (days === 1) return "1 day left";
   return `${days} days left`;
 }
