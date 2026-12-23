@@ -121,6 +121,9 @@ const CLAIMS: Record<string, AllergenId[]> = {
 };
 const CLAIM_REACH = 3; // words
 
+// "Egg free" clears egg, but "eggs free range" and "milk free from hormones" don't.
+const notAClaim = (wordAfterFree: string | undefined) => ["range", "from", "of"].includes(wordAfterFree ?? "");
+
 // Longest phrase first at each position, consuming the words it matched, so
 // "peanut butter" is never also read as "butter".
 function scanChunk(chunk: string, hits: Hit[]): boolean {
@@ -130,7 +133,7 @@ function scanChunk(chunk: string, hits: Hit[]): boolean {
 
   for (let i = 0; i < words.length; ) {
     const two = words.slice(i, i + 2).join(" ");
-    const claimKey = CLAIMS[two] ? two : CLAIMS[words[i]] ? words[i] : null;
+    const claimKey = CLAIMS[two] && !notAClaim(words[i + 2]) ? two : CLAIMS[words[i]] ? words[i] : null;
     let len = 0;
     let phrase = "";
     for (let n = Math.min(MAX_TERM_WORDS, words.length - i); n > 0 && !len; n--) {
@@ -146,8 +149,7 @@ function scanChunk(chunk: string, hits: Hit[]): boolean {
 
     recognized = true;
     const end = i + len;
-    // "lactose free", "sesame free"... but not "eggs free range" or "milk free from hormones".
-    if (words[end] === "free" && !["range", "from", "of"].includes(words[end + 1])) { i = end + 1; continue; }
+    if (words[end] === "free" && !notAClaim(words[end + 1])) { i = end + 1; continue; }
 
     const term = lookupTerm(phrase)!;
     for (const allergen of term.contains) {
