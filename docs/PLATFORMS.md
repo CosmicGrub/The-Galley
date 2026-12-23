@@ -25,8 +25,10 @@ browser or file manager when asked, then open Galley.
 **Signing (do once):** add the four `ANDROID_*` repository secrets
 (Settings ▸ Secrets and variables ▸ Actions). The workflow then signs every APK
 with the same key, so new versions install over old ones and keep your data.
-Without the secrets the APK is debug-signed with a throwaway key: it installs,
-but each new build needs an uninstall first, which wipes Galley's data.
+Without the secrets the APK is signed with the debug key from Expo's public
+template. Anyone has that key, so use those builds for testing only. They can't
+install over a Galley signed with your own key (uninstalling first wipes its
+data), and `v*` tags refuse to build a release without the secrets.
 
 The APK contains arm64-v8a, armeabi-v7a and x86_64 code, so it runs on phones,
 tablets, Chromebooks and the Android emulator. It targets and compiles against

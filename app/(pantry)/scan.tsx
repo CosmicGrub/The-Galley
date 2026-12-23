@@ -1,8 +1,9 @@
 import React, { useEffect, useRef, useState } from "react";
-import { Text, TextInput, View } from "react-native";
+import { Linking, Text, TextInput, View } from "react-native";
 import Animated from "react-native-reanimated";
 import { useRouter } from "expo-router";
 import { CameraView, useCameraPermissions } from "expo-camera";
+import { leave } from "@/components/leave";
 import { usePantry } from "@/components/pantry-provider";
 import { colors, shadows } from "@/theme/colors";
 import { enterHero, fadeIn } from "@/theme/motion";
@@ -88,13 +89,13 @@ export default function Scan() {
     const n = name.trim() || found.name;
     // Don't teach the memory a placeholder ("item 1234"); only real names.
     if (name.trim() || found.source !== "unknown") {
-      const nextMem = rememberBarcode(memory, found.code, n);
-      setMemory(nextMem);
-      void saveBarcodeMemory(nextMem);
+      setMemory((cur) => rememberBarcode(cur, found.code, n));
+      // Add to what's saved, not to this screen's copy, which may not have loaded.
+      loadBarcodeMemory().then((m) => saveBarcodeMemory(rememberBarcode(m, found.code, n))).catch(() => {});
     }
     haptics.success();
     add(n);
-    router.back();
+    leave(router);
   };
 
   const scanAgain = () => { haptics.tap(); setFound(null); setName(""); busy.current = false; };
@@ -122,6 +123,15 @@ export default function Scan() {
         </Text>
       </View>
     </View>
+  ) : permission && !permission.canAskAgain ? (
+    <EmptyState
+      emoji="📷"
+      title="Camera is blocked"
+      body={process.env.EXPO_OS === "web"
+        ? "Allow the camera for this site in your browser's settings, then reload. You can still add items by hand."
+        : "Allow the camera for Galley in your phone's settings. You can still add items by hand."}
+      action={process.env.EXPO_OS === "web" ? undefined : <PrimaryButton title="Open settings" onPress={() => void Linking.openSettings()} />}
+    />
   ) : (
     <EmptyState
       emoji="📷"
@@ -172,12 +182,12 @@ export default function Scan() {
           placeholder="Item name" placeholderTextColor={colors.secondaryLabel as string}
           value={manual} onChangeText={setManual} returnKeyType="done" autoCapitalize="none"
           accessibilityLabel="Item name"
-          onSubmitEditing={() => { if (manual.trim()) { haptics.tap(); add(manual.trim()); router.back(); } }}
+          onSubmitEditing={() => { if (manual.trim()) { haptics.tap(); add(manual.trim()); leave(router); } }}
         />
         <PrimaryButton
           title={manual.trim() ? `Add “${manual.trim()}”` : "Add"}
           disabled={!manual.trim()}
-          onPress={() => { haptics.tap(); add(manual.trim()); router.back(); }}
+          onPress={() => { haptics.tap(); add(manual.trim()); leave(router); }}
         />
         <Text style={{ color: colors.secondaryLabel, fontSize: 13 }}>
           {Object.keys(memory).length} barcode{Object.keys(memory).length === 1 ? "" : "s"} remembered on this device.

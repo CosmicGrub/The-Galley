@@ -8,6 +8,39 @@ The format follows Keep-a-Changelog; this project uses semantic-ish versioning w
 
 ---
 
+## [Unreleased]
+
+### Fixed
+- **Android header overlap:** on every tab, the first content slid under the transparent header and status bar. Android now gets the solid, compact header the web build already uses; iOS keeps its native large titles.
+
+### Fixed: allergen safety
+- **Allergen Shield missed most real labels.** "Contains: Wheat", "soy lecithin", "whey", "almonds", "prawns", "whole milk" and "MILK*" were all shown as Safe. The detector now knows several hundred ingredient names and reads through punctuation, plurals, accents and line breaks, while still telling peanut butter from butter and rice flour from flour.
+- **Nothing is called "Safe" any more.** The result is now "No match" with a reminder to check the label. Ingredients that depend on the brand (noodles, tortillas, oats, chocolate, "gluten-free" and "vegan" versions) say "Check first".
+- **Plan, "Use it all" and Kitchen Swap ignored your shield.** They now hide what you avoid and flag what to check, like Cook.
+- If your shield can't be loaded, Galley says so and flags everything instead of passing it. Label Check won't run against an empty shield.
+- Custom rules match singular and plural, and text that wraps onto a new line.
+
+### Fixed: your data
+- Changes made before saved data finished loading could overwrite it. They now wait. If saved data can't be read, Galley never writes over it and shows a notice.
+- Web app: reconnects to storage after iOS drops the connection, and two open tabs no longer overwrite each other.
+- Undo after "I made this" no longer throws away pantry changes made since.
+- Cooking a scaled recipe deducts the scaled amounts. An ingredient listed twice is deducted twice.
+
+### Fixed: cooking and pantry
+- Step timers keep running when you move to another step, and vibrate (plus beep in the web app) when done. The screen stays on in Cook Mode. The alert needs Galley open on screen.
+- "1 1/2 cups milk", "500ml milk" and "2 cups of milk" are read correctly, as are "1/2 hour" and "1½ hours" timers.
+- Expired food is labelled "expired" and no longer pushed as "use this first".
+- "Chickpeas", "garbanzo beans" and "tinned tomatoes" match their other names.
+- Close and Save work after reloading the web app on a Cook sub-screen, and a double tap no longer saves a recipe twice.
+- When camera access is blocked, Scan says so and opens Settings.
+
+### Fixed: builds
+- Release tags must match the app version and be signed with Galley's own key; before, a tag could publish an APK signed with a public debug key. The docs now describe that key correctly.
+- The workflow runs with read-only access except where it publishes, and the release action is pinned.
+- `.easignore` keeps signing keys and `secrets/` out of cloud builds. The web app never precaches stale files. `serve-dist` only answers this computer and returns 404 for missing files. `BUILD-APP.bat` stops when a step fails.
+
+---
+
 ## [0.8.0] — 2026-12-19  *(current)*
 
 "Everywhere" release: Galley now ships to **Android, iOS, Windows and Linux** from one codebase. Android gets a sideloadable **APK** built by GitHub Actions; iOS, Windows and Linux get an installable, fully **offline PWA** (Add to Home Screen on iPhone/iPad until a native build can be sideloaded; Install from Edge/Chrome on Windows and Linux). Full guide: `docs/PLATFORMS.md`.

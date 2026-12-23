@@ -1,15 +1,15 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { Text, View, Pressable, Modal } from "react-native";
+import { Text, View } from "react-native";
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
 import { usePantry } from "@/components/pantry-provider";
 import { useRecipes } from "@/components/recipes-provider";
 import { useShopping } from "@/components/shopping-provider";
 import { useShield } from "@/components/shield-provider";
+import { ShieldBadge } from "@/components/shield-badge";
 import { usePlus } from "@/components/plus-provider";
 import { matchRecipes, pickOne, makeableNow, almostMakeable } from "@/domain/matcher";
 import { scaleRecipe } from "@/domain/convert";
-import { CookingMethod, Recipe, RecipeFilter } from "@/domain/types";
-import { ShieldStatus } from "@/domain/shield";
+import { CookingMethod, RecipeFilter } from "@/domain/types";
 import { colors } from "@/theme/colors";
 import { SPRING, enterHero, enterItem, fadeIn, fadeOut, layout } from "@/theme/motion";
 import { useBreakpoint } from "@/theme/layout";
@@ -35,7 +35,7 @@ export default function Cook() {
   const { pantry, ready, made, undoMade, canUndo } = usePantry();
   const { recipes } = useRecipes();
   const shopping = useShopping();
-  const { verdict } = useShield();
+  const { verdict, status: shieldStatus } = useShield();
   const { plus } = usePlus();
   const { isWide } = useBreakpoint();
 
@@ -75,7 +75,7 @@ export default function Cook() {
   const respin = () => { haptics.thud(); setServings(null); setChosenId(null); setSpin((x) => x + 1); };
   const choose = (id: string) => { haptics.select(); setServings(null); setChosenId(id); };
 
-  if (!ready)
+  if (!ready || shieldStatus === "loading")
     return (
       <Screen>
         <View style={{ flexDirection: "row", gap: 8 }}>
@@ -145,7 +145,7 @@ export default function Cook() {
             <>
               <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
                 <Text style={heroEyebrow}>{makeable.length ? "You can make this right now" : "Closest match"}</Text>
-                <ShieldBadge recipe={r!} />
+                <ShieldBadge title={r!.title} verdict={verdict(r!)} />
               </View>
               <Text selectable style={{ fontSize: isWide ? 32 : 28, lineHeight: isWide ? 38 : 33, fontWeight: "900", color: colors.onAccent, letterSpacing: -0.4 }}>
                 {shown!.title}
@@ -201,7 +201,7 @@ export default function Cook() {
           <View style={{ flex: 1 }}>
             <PrimaryButton title="✓ I made this" onPress={() => {
               haptics.success();
-              made(r!);            // deduct ingredients from the pantry
+              made(shown!);        // deduct what was cooked, at the servings chosen
               setServings(null);
               setChosenId(null);
               setSpin((x) => x + 1);
@@ -214,7 +214,7 @@ export default function Cook() {
           </View>
           <View style={{ flex: 1 }}>
             <SecondaryButton title="▶ Start Cooking"
-              onPress={() => router.push({ pathname: "/cook-mode", params: { recipeId: r!.id } })} />
+              onPress={() => router.push({ pathname: "/cook-mode", params: { recipeId: r!.id, servings: String(shown!.servings) } })} />
           </View>
         </View>
       )}
@@ -243,7 +243,7 @@ export default function Cook() {
               <Card style={{ gap: 6 }}>
                 <View style={{ flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", gap: 10 }}>
                   <Text selectable style={{ fontSize: 18, fontWeight: "800", color: colors.label, flex: 1 }}>{a.recipe.title}</Text>
-                  <ShieldBadge recipe={a.recipe} />
+                  <ShieldBadge title={a.recipe.title} verdict={verdict(a.recipe)} />
                 </View>
                 <Text selectable style={{ color: colors.accent, fontWeight: "700" }}>
                   Just need: {a.missing.join(", ")}
@@ -285,7 +285,7 @@ export default function Cook() {
                   {m.recipe.minutes} min{m.usesPerishable ? " · ⚡ uses expiring" : ""}
                 </Text>
               </View>
-              <ShieldBadge recipe={m.recipe} />
+              <ShieldBadge title={m.recipe.title} verdict={verdict(m.recipe)} />
             </PressableScale>
           </Animated.View>
         );
@@ -327,73 +327,6 @@ function SpinButton({ spin, onPress }: { spin: number; onPress: () => void }) {
   );
 }
 
-// Shield status badge: three fixed visual states (safe/caution/avoid), tappable
-// to open a "why" sheet listing verdict.reasons. Self-contained (owns its own
-// sheet-open state) so it drops into any recipe card/detail with just a
-// `recipe` prop — no state to lift into the screen for each usage site.
-function ShieldBadge({ recipe }: { recipe: Recipe }) {
-  const { verdict } = useShield();
-  const [open, setOpen] = useState(false);
-  const v = verdict(recipe);
-  const meta = SHIELD_META[v.status];
-  const reasons = v.reasons.length ? v.reasons : ["No conflicts found with your shield"];
-
-  return (
-    <>
-      <Pressable
-        onPress={() => { haptics.select(); setOpen(true); }}
-        accessibilityRole="button"
-        accessibilityLabel={`Shield status: ${meta.label}. Tap for details.`}
-        style={{ flexDirection: "row", alignItems: "center", gap: 4,
-          paddingHorizontal: 10, paddingVertical: 5, borderRadius: 20, borderCurve: "continuous",
-          backgroundColor: meta.bg, borderWidth: 1, borderColor: "rgba(255,255,255,0.7)" }}
-      >
-        <Text style={{ fontSize: 12, fontWeight: "800", color: meta.fg }}>{meta.icon}</Text>
-        <Text style={{ fontSize: 12, fontWeight: "700", color: meta.fg }}>{meta.label}</Text>
-      </Pressable>
-
-      <Modal visible={open} transparent animationType="slide" onRequestClose={() => setOpen(false)}>
-        <Pressable
-          style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.4)", justifyContent: "flex-end" }}
-          onPress={() => setOpen(false)}
-        >
-          {/* Swallow taps on the sheet itself so they don't fall through to the backdrop dismiss above. */}
-          <Pressable onPress={() => {}}>
-            <View style={{ backgroundColor: colors.card, borderTopLeftRadius: 20, borderTopRightRadius: 20,
-              borderCurve: "continuous", padding: 20, paddingBottom: 36, gap: 10 }}>
-              <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-                <View style={{ paddingHorizontal: 10, paddingVertical: 5, borderRadius: 20, borderCurve: "continuous", backgroundColor: meta.bg }}>
-                  <Text style={{ fontSize: 12, fontWeight: "700", color: meta.fg }}>{meta.icon} {meta.label}</Text>
-                </View>
-              </View>
-              <Text selectable style={{ fontSize: 18, fontWeight: "800", color: colors.label }}>{recipe.title}</Text>
-              <View style={{ gap: 6, marginTop: 4 }}>
-                {reasons.map((line, idx) => (
-                  <Text key={idx} selectable style={{ color: colors.secondaryLabel, fontSize: 15, lineHeight: 21 }}>
-                    {"• "}{line}
-                  </Text>
-                ))}
-              </View>
-              <Pressable onPress={() => setOpen(false)} style={{ marginTop: 10, alignSelf: "center", paddingVertical: 10, paddingHorizontal: 20 }}>
-                <Text style={{ color: colors.accent, fontWeight: "700", fontSize: 16 }}>Close</Text>
-              </Pressable>
-            </View>
-          </Pressable>
-        </Pressable>
-      </Modal>
-    </>
-  );
-}
-
 const heroEyebrow = { color: "rgba(255,255,255,0.88)", fontSize: 12, fontWeight: "800" as const, textTransform: "uppercase" as const, letterSpacing: 0.9, flexShrink: 1 };
 const section = { marginTop: 18, marginBottom: 8, fontSize: 13, fontWeight: "800" as const, color: colors.secondaryLabel, textTransform: "uppercase" as const, letterSpacing: 0.5 };
 const li = { color: colors.label, fontSize: 16, lineHeight: 24, marginBottom: 2 };
-
-// Shield badge palette — three fixed visual states off the shared semantic
-// colors (colors.danger backs both this badge and the Label Checker's "avoid"
-// status, see src/theme/colors.ts).
-const SHIELD_META: Record<ShieldStatus, { label: string; icon: string; bg: string; fg: string }> = {
-  safe: { label: "Safe", icon: "✓", bg: colors.good, fg: colors.onAccent },
-  caution: { label: "Caution", icon: "!", bg: colors.warn, fg: colors.onAccent },
-  avoid: { label: "Avoid", icon: "✕", bg: colors.danger, fg: colors.onAccent },
-};

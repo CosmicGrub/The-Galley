@@ -13,6 +13,7 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import * as Haptics from "expo-haptics";
 import * as ImagePicker from "expo-image-picker";
 import * as FileSystem from "expo-file-system/legacy";
+import { leave } from "@/components/leave";
 import { useRecipes } from "@/components/recipes-provider";
 import { useJournal } from "@/components/journal-provider";
 import { colors } from "@/theme/colors";
@@ -28,7 +29,7 @@ type Step = "photo" | "rating";
 
 export default function PostCookScreen() {
   const router = useRouter();
-  return <PlusGate feature="journal" onDismiss={() => router.back()}><PostCook /></PlusGate>;
+  return <PlusGate feature="journal" onDismiss={() => leave(router)}><PostCook /></PlusGate>;
 }
 
 function PostCook() {

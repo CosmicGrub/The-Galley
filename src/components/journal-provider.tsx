@@ -1,4 +1,5 @@
-import React, { createContext, useEffect, useState, useCallback } from "react";
+import React, { createContext, useCallback } from "react";
+import { usePersisted } from "@/components/use-persisted";
 import { CookJournal, JournalEntry, addEntry, makeEntry, entriesFor as entriesForRecipe, timesCooked as timesCookedFor } from "@/domain/cookjournal";
 import { loadCookJournal, saveCookJournal } from "@/store/storage";
 import { Recipe } from "@/domain/types";
@@ -16,10 +17,7 @@ const JournalContext = createContext<Ctx | null>(null);
 const DEFAULT_JOURNAL: CookJournal = { entries: [] };
 
 export function JournalProvider({ children }: { children: React.ReactNode }) {
-  const [journal, setJournal] = useState<CookJournal>(DEFAULT_JOURNAL);
-  const [ready, setReady] = useState(false);
-
-  useEffect(() => { loadCookJournal().then((j) => { setJournal(j); setReady(true); }); }, []);
+  const { value: journal, status, update } = usePersisted<CookJournal>(DEFAULT_JOURNAL, loadCookJournal, saveCookJournal);
 
   // Builds and persists a JournalEntry for a just-finished cook. Does NOT call
   // pantry-provider's made() itself — the two callers (instant "I made this"
@@ -27,20 +25,16 @@ export function JournalProvider({ children }: { children: React.ReactNode }) {
   // as the instant button already does today. Keeps this provider
   // single-purpose (logging), per the design spec's "Provider" section.
   const logCook = useCallback((recipe: Recipe, extra?: { photoUri?: string; rating?: number; notes?: string }) => {
-    setJournal((cur) => {
-      const entry = makeEntry(recipe.id, recipe.title, extra);
-      const next = addEntry(cur, entry);
-      void saveCookJournal(next);
-      return next;
-    });
-  }, []);
+    const entry = makeEntry(recipe.id, recipe.title, extra);
+    update((cur) => addEntry(cur, entry));
+  }, [update]);
 
   const entriesFor = useCallback((recipeId: string) => entriesForRecipe(journal, recipeId), [journal]);
 
   const timesCooked = useCallback((recipeId: string) => timesCookedFor(journal, recipeId), [journal]);
 
   return (
-    <JournalContext.Provider value={{ journal, ready, logCook, entriesFor, timesCooked }}>
+    <JournalContext.Provider value={{ journal, ready: status !== "loading", logCook, entriesFor, timesCooked }}>
       {children}
     </JournalContext.Provider>
   );

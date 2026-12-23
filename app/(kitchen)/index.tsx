@@ -4,6 +4,8 @@ import Animated from "react-native-reanimated";
 import { colors } from "@/theme/colors";
 import { enterItem, fadeIn } from "@/theme/motion";
 import { Card, Screen, Grid, Segmented, EmptyState, Chip, SectionLabel } from "@/components/ui";
+import { useShield } from "@/components/shield-provider";
+import { ShieldBadge } from "@/components/shield-badge";
 import { PRODUCE } from "@/data/produce";
 import { findSwaps, suggestSwapKeys, swapKeys } from "@/domain/swap";
 import { reverseScale } from "@/domain/convert";
@@ -53,7 +55,10 @@ function Ripe() {
 
 function Swap() {
   const [q, setQ] = useState("");
+  const { swapVerdict } = useShield();
   const swaps = useMemo(() => (q.trim() ? findSwaps(q) : []), [q]);
+  const shown = swaps.map((sw) => ({ sw, verdict: swapVerdict(sw) })).filter((s) => s.verdict.status !== "avoid");
+  const hidden = swaps.length - shown.length;
   const suggestions = useMemo(() => (swaps.length ? [] : suggestSwapKeys(q)), [q, swaps.length]);
   const all = useMemo(() => swapKeys(), []);
   const demoRecipe = RECIPES.find((r) => r.id === "carbonara")!;
@@ -72,10 +77,18 @@ function Swap() {
         <EmptyState emoji="🔁" title="No swap on file yet"
           body={`Nothing for “${q.trim()}” yet. Galley knows ${all.length} ingredients; browse them below.`} />
       )}
-      {swaps.map((sw, i) => (
+      {hidden > 0 && (
+        <Text style={{ color: colors.secondaryLabel, fontSize: 15 }}>
+          🛡 {hidden === 1 ? "1 swap is" : `${hidden} swaps are`} hidden because of your shield.
+        </Text>
+      )}
+      {shown.map(({ sw, verdict }, i) => (
         <Animated.View key={`${sw.sub}-${i}`} entering={enterItem(i)}>
         <Card>
-          <Text selectable style={titleStyle}>Use {sw.sub}</Text>
+          <View style={{ flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", gap: 10 }}>
+            <Text selectable style={[titleStyle, { flex: 1 }]}>Use {sw.sub}</Text>
+            <ShieldBadge title={sw.sub} verdict={verdict} />
+          </View>
           <Text selectable style={rowStyle}>{sw.ratio}</Text>
           {sw.note ? <Text selectable style={{ color: colors.secondaryLabel, fontSize: 15, marginTop: 4 }}>{sw.note}</Text> : null}
         </Card>

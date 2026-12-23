@@ -27,6 +27,7 @@
     "expo-haptics": "~57.0.3",
     "expo-iap": "~6.7.4",
     "expo-image-picker": "~57.0.22",
+    "expo-keep-awake": "~57.0.2",
     "expo-linking": "~57.0.14",
     "expo-router": "~57.0.32",
     "expo-sqlite": "~57.0.6",

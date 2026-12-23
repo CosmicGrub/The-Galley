@@ -4,3 +4,9 @@ dist/
 *.log
 .DS_Store
 *.bat
+secrets/
+*.p8
+*.p12
+*.jks
+*.keystore
+*.mobileprovision

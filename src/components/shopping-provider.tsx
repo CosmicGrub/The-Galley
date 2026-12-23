@@ -1,4 +1,5 @@
-import React, { createContext, useCallback, useEffect, useState } from "react";
+import React, { createContext, useCallback } from "react";
+import { usePersisted } from "@/components/use-persisted";
 import { loadShopping, saveShopping } from "@/store/storage";
 import { normalize } from "@/domain/normalize";
 
@@ -11,26 +12,23 @@ interface Ctx {
 }
 const ShoppingContext = createContext<Ctx | null>(null);
 
-export function ShoppingProvider({ children }: { children: React.ReactNode }) {
-  const [list, setList] = useState<string[]>([]);
-  const [ready, setReady] = useState(false);
-  useEffect(() => { loadShopping().then((l) => { setList(l); setReady(true); }); }, []);
+const EMPTY: string[] = [];
 
-  const persist = useCallback((next: string[]) => { setList(next); void saveShopping(next); }, []);
+export function ShoppingProvider({ children }: { children: React.ReactNode }) {
+  const { value: list, status, update } = usePersisted<string[]>(EMPTY, loadShopping, saveShopping);
+
   const add = useCallback((items: string | string[]) => {
     const incoming = (Array.isArray(items) ? items : [items]).map((s) => s.trim()).filter(Boolean);
-    setList((cur) => {
+    update((cur) => {
       const seen = new Set(cur.map((x) => normalize(x)));
-      const next = [...cur, ...incoming.filter((i) => !seen.has(normalize(i)))];
-      void saveShopping(next);
-      return next;
+      return [...cur, ...incoming.filter((i) => !seen.has(normalize(i)))];
     });
-  }, []);
+  }, [update]);
   const remove = useCallback((item: string) =>
-    setList((cur) => { const next = cur.filter((x) => normalize(x) !== normalize(item)); void saveShopping(next); return next; }), []);
-  const clear = useCallback(() => persist([]), [persist]);
+    update((cur) => cur.filter((x) => normalize(x) !== normalize(item))), [update]);
+  const clear = useCallback(() => update(() => []), [update]);
 
-  return <ShoppingContext.Provider value={{ list, ready, add, remove, clear }}>{children}</ShoppingContext.Provider>;
+  return <ShoppingContext.Provider value={{ list, ready: status !== "loading", add, remove, clear }}>{children}</ShoppingContext.Provider>;
 }
 export function useShopping(): Ctx {
   const c = React.use(ShoppingContext);

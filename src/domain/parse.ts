@@ -41,23 +41,23 @@ export function parseQuantity(raw: string): number | null {
   return found ? Math.round(total * 1000) / 1000 : null;
 }
 
+// One written amount: "1 1/2", "1½", "1/2", "½", "0.5", "2". Also used by cook-step timers.
+export const QTY_PATTERN = "(?:\\d+\\s+\\d+\\/\\d+|\\d+\\s*[½¼¾⅓⅔⅛⅜⅝⅞]|\\d+\\/\\d+|\\d*\\.?\\d+|[½¼¾⅓⅔⅛⅜⅝⅞])";
+const LINE_RE = new RegExp(`^(${QTY_PATTERN})(?:\\s*[-–—]\\s*${QTY_PATTERN})?(\\s*)(\\S.*)$`);
+
 export function parseIngredientLine(line: string): RecipeIngredient | null {
   const t = line.trim();
   if (!t) return null;
-  // pull a leading quantity (number / fraction / mixed / vulgar)
-  const m = t.match(/^([\d./\s½¼¾⅓⅔⅛⅜⅝⅞]+?)\s+(.*)$/);
-  if (m) {
-    const qty = parseQuantity(m[1]);
-    if (qty != null) {
-      let rest = m[2].trim();
-      const firstWord = rest.split(/\s+/)[0].toLowerCase().replace(/\.$/, "");
-      if (firstWord in UNIT_SYNONYMS) {
-        const unit = UNIT_SYNONYMS[firstWord];
-        const name = rest.slice(rest.indexOf(rest.split(/\s+/)[0]) + rest.split(/\s+/)[0].length).trim();
-        return { name: name.toLowerCase(), qty, unit };
-      }
-      return { name: rest.toLowerCase(), qty, unit: "count" };
-    }
+  const m = t.match(LINE_RE); // for a range ("2-3 eggs") the lower amount counts
+  const qty = m ? parseQuantity(m[1]) : null;
+  if (m && qty != null) {
+    const [, , gap, rest] = m;
+    const word = rest.match(/^([a-z]+)\.?(?=\s|$)/i);
+    const unit = word ? UNIT_SYNONYMS[word[1].toLowerCase()] : undefined;
+    const name = (unit ? rest.slice(word![0].length) : rest).trim().replace(/^of\s+/i, "").toLowerCase();
+    if (unit && name) return { name, qty, unit };
+    // "2 eggs" is a count; "2% milk" and "7up" are names.
+    if (gap) return { name: rest.toLowerCase(), qty, unit: "count" };
   }
   return { name: t.toLowerCase() };
 }

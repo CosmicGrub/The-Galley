@@ -13,9 +13,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write   # attach APK/PWA to tag releases
-  pages: write
-  id-token: write
+  contents: read   # jobs that need more ask for it themselves
 
 concurrency:
   group: build-${{ github.ref }}
@@ -34,6 +32,9 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm }
       - run: npm ci
+      - name: Tag matches the app version
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: test "${GITHUB_REF_NAME}" = "v$(node -p "require('./app.json').expo.version")"
       - run: npm run typecheck
       - run: npm test
       - run: npm run bench
@@ -63,6 +64,9 @@ jobs:
     if: github.ref == 'refs/heads/main'
     needs: pwa
     runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
     # Needs Settings > Pages > Source: "GitHub Actions". Until then this job fails without affecting the builds.
     continue-on-error: true
     environment:
@@ -114,7 +118,11 @@ jobs:
             "${BT}/apksigner" verify --print-certs "${OUT}" | head -3
             rm -f "${RUNNER_TEMP}/galley.keystore"
           else
-            echo "::warning::ANDROID_KEYSTORE_BASE64 not set: APK is debug-signed. Each build gets a new key, so updates need an uninstall (which clears Galley's data). Add the signing secrets (docs/PLATFORMS.md)."
+            if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
+              echo "::error title=Sign APK::Releases must be signed with Galley's own key. Add the ANDROID_* secrets (docs/PLATFORMS.md)."
+              exit 1
+            fi
+            echo "::warning::ANDROID_KEYSTORE_BASE64 not set: this APK is signed with Expo's public template debug key, which anyone can sign with. Use it for testing only. It won't install over a Galley signed with your own key. Add the signing secrets (docs/PLATFORMS.md)."
             cp "${APK}" "${OUT}"
           fi
           echo "APK=${OUT}" >> "$GITHUB_ENV"
@@ -125,11 +133,13 @@ jobs:
     if: startsWith(github.ref, 'refs/tags/v')
     needs: [android, pwa]
     runs-on: ubuntu-latest
+    permissions:
+      contents: write # attach the APK and PWA to the release
     steps:
       - uses: actions/download-artifact@v4
       - name: Zip PWA
         run: cd galley-pwa && zip -qr ../galley-pwa.zip .
-      - uses: softprops/action-gh-release@v2
+      - uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
         with:
           files: |
             galley-android-apk/*.apk

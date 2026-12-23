@@ -1,6 +1,7 @@
-import React, { createContext, useCallback, useEffect, useState } from "react";
+import React, { createContext, useCallback, useMemo } from "react";
 import { Recipe } from "@/domain/types";
 import { RECIPES } from "@/data/recipes";
+import { usePersisted } from "@/components/use-persisted";
 import { loadUserRecipes, saveUserRecipes } from "@/store/storage";
 
 interface Ctx {
@@ -12,22 +13,18 @@ interface Ctx {
 }
 const RecipesContext = createContext<Ctx | null>(null);
 
+const EMPTY: Recipe[] = [];
+const BUILTIN_IDS = new Set(RECIPES.map((r) => r.id));
+
 export function RecipesProvider({ children }: { children: React.ReactNode }) {
-  const [userRecipes, setUser] = useState<Recipe[]>([]);
-  const [ready, setReady] = useState(false);
-  useEffect(() => { loadUserRecipes().then((r) => { setUser(r); setReady(true); }); }, []);
+  const { value: userRecipes, status, update } = usePersisted<Recipe[]>(EMPTY, loadUserRecipes, saveUserRecipes);
 
-  const addRecipe = useCallback((r: Recipe) => {
-    setUser((cur) => { const next = [...cur.filter((x) => x.id !== r.id), r]; void saveUserRecipes(next); return next; });
-  }, []);
-  const removeRecipe = useCallback((id: string) => {
-    setUser((cur) => { const next = cur.filter((x) => x.id !== id); void saveUserRecipes(next); return next; });
-  }, []);
+  const addRecipe = useCallback((r: Recipe) => update((cur) => [...cur.filter((x) => x.id !== r.id), r]), [update]);
+  const removeRecipe = useCallback((id: string) => update((cur) => cur.filter((x) => x.id !== id)), [update]);
 
-  const builtinIds = new Set(RECIPES.map((r) => r.id));
-  const recipes = [...RECIPES, ...userRecipes.filter((r) => !builtinIds.has(r.id))];
+  const recipes = useMemo(() => [...RECIPES, ...userRecipes.filter((r) => !BUILTIN_IDS.has(r.id))], [userRecipes]);
 
-  return <RecipesContext.Provider value={{ recipes, userRecipes, ready, addRecipe, removeRecipe }}>{children}</RecipesContext.Provider>;
+  return <RecipesContext.Provider value={{ recipes, userRecipes, ready: status !== "loading", addRecipe, removeRecipe }}>{children}</RecipesContext.Provider>;
 }
 export function useRecipes(): Ctx {
   const c = React.use(RecipesContext);
