@@ -251,7 +251,7 @@ const LABELS: [string, string, "safe" | "caution" | "avoid"][] = [
   ["whole milk", "milk", "avoid"], ["greek yogurt", "milk", "avoid"], ["unsalted butter, melted", "milk", "avoid"],
   ["whole wheat flour", "gluten", "avoid"], ["MILK*", "milk", "avoid"], ["[milk]", "milk", "avoid"], ["\"milk\"", "milk", "avoid"],
   ["milk/egg", "milk,egg", "avoid"], ["milk-based", "milk", "avoid"], ["egg-whites", "egg", "avoid"],
-  ["Sugar, salt.\nMILK", "milk", "avoid"], ["eggs, free range", "egg", "avoid"], ["free range eggs", "egg", "avoid"],
+  ["Sugar, salt.\nMILK", "milk", "avoid"], ["eggs, free range", "egg", "avoid"], ["free range eggs", "egg", "avoid"], ["milk free from hormones", "milk", "avoid"], ["wholemeal flour", "gluten", "avoid"], ["wholemeal", "gluten", "avoid"], ["lactose-free", "", "safe"],
   ["lactose free milk", "milk", "avoid"], ["coconut\nmilk", "tree-nut,milk", "avoid"], ["rice\nflour", "gluten", "avoid"],
   // the allergen word is there, but it means something else
   ["peanut butter", "peanut", "avoid"], ["peanut-butter", "peanut", "avoid"], ["coconut milk", "tree-nut", "avoid"],

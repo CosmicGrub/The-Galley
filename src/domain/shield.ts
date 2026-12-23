@@ -146,8 +146,8 @@ function scanChunk(chunk: string, hits: Hit[]): boolean {
 
     recognized = true;
     const end = i + len;
-    // "lactose free", "sesame free"... but not "eggs, free range".
-    if (words[end] === "free" && words[end + 1] !== "range") { i = end + 1; continue; }
+    // "lactose free", "sesame free"... but not "eggs free range" or "milk free from hormones".
+    if (words[end] === "free" && !["range", "from", "of"].includes(words[end + 1])) { i = end + 1; continue; }
 
     const term = lookupTerm(phrase)!;
     for (const allergen of term.contains) {

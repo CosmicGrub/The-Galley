@@ -35,7 +35,7 @@ const ROWS: Row[] = [
   // ---- milk ----
   ["milk", "", `milk, dairy, lactose, whey, casein, caseinate, milkfat, butterfat, buttermilk, butteroil,
     butter, ghee, cream, creme, crema, half and half, yogurt, yoghurt, yoghourt, kefir, curd, quark, skyr,
-    paneer, labneh, lactalbumin, lactoglobulin, lactoferrin, milkshake, butterscotch, bechamel, alfredo,
+    paneer, labneh, lactalbumin, lactoglobulin, lactoferrin, milkshake, cheesecake, butterscotch, bechamel, alfredo,
     tzatziki, raita, lassi, gelato, dulce de leche, leche, cheese, cheesy, parmesan, parmigiano, reggiano, pecorino,
     romano, asiago, mozzarella, burrata, feta, cheddar, gouda, edam, brie, camembert, ricotta, mascarpone,
     gorgonzola, roquefort, stilton, gruyere, emmental, emmenthal, provolone, manchego, halloumi, havarti,
@@ -56,7 +56,7 @@ const ROWS: Row[] = [
   ["fish", "", `fish, salmon, tuna, cod, codfish, haddock, halibut, tilapia, trout, anchovy, sardine, mackerel,
     herring, pollock, pollack, flounder, catfish, swordfish, monkfish, snapper, grouper, mahi, sea bass, bass, eel, carp,
     turbot, plaice, kipper, roe, caviar, bonito, dashi, katsuobushi, isinglass, barramundi, branzino, hake,
-    whiting, sturgeon, perch, lox, dover sole, lemon sole, sole fillet, bouillabaisse`],
+    whiting, sturgeon, perch, lox, dover sole, lemon sole, sole fillet, bouillabaisse, nam pla, nuoc mam`],
   ["fish", "gluten,soy", "worcestershire, worcester sauce"],
   ["fish", "shellfish,egg,gluten,soy", "surimi, imitation crab, crab stick, seafood stick"],
   ["fish,shellfish", "", "seafood"],
@@ -69,7 +69,7 @@ const ROWS: Row[] = [
   ["shellfish", "soy,gluten", "oyster sauce"],
   // ---- tree nuts ---- (FDA's 2025 guidance drops coconut from its list; it stays here
   // because many people who avoid tree nuts still avoid it)
-  ["tree-nut", "", `almond, almondine, amandine, cashew, walnut, pecan, pistachio, hazelnut, filbert, macadamia,
+  ["tree-nut", "", `almond, almondmilk, almondine, amandine, cashew, walnut, pecan, pistachio, hazelnut, filbert, macadamia,
     brazil nut, pine nut, pinenut, pignoli, chestnut, tree nut, marzipan, frangipane, amaretti, hickory nut,
     almond milk, cashew milk, hazelnut milk, walnut milk, macadamia milk, pistachio milk, nut milk,
     almond butter, cashew butter, hazelnut butter, walnut butter, pecan butter, pistachio butter, macadamia butter,
@@ -88,7 +88,7 @@ const ROWS: Row[] = [
   ["", "peanut,soy", "satay"],
   ["", "peanut", "lupin, lupine"],
   // ---- wheat / gluten ----
-  ["gluten", "", `wheat, wholewheat, gluten, flour, bread, breadcrumb, breaded, breading, pasta, rye, barley, malt, malted, spelt,
+  ["gluten", "", `wheat, wholewheat, wholemeal, wheatgerm, breadstick, rusk, strudel, gluten, flour, bread, breadcrumb, breaded, breading, pasta, rye, barley, malt, malted, spelt,
     kamut, khorasan, farro, freekeh, einkorn, emmer, durum, semolina, triticale, bulgur, bulgar, bulghur, couscous, seitan,
     farina, graham, matzo, matzah, matzoh, panko, crouton, cracker, crispbread, flatbread, pita, naan, ciabatta, baguette,
     focaccia, sourdough, bagel, bun, pretzel, spaghetti, macaroni, penne, rigatoni, linguine, fettuccine,
@@ -99,7 +99,7 @@ const ROWS: Row[] = [
     cake flour, cake mix, pancake mix`],
   ["gluten", "milk", "roux"],
   ["egg,gluten", "", "egg noodle, egg pasta"],
-  ["", "gluten", `noodle, tortilla, wrap, oat, oatmeal, oat milk, oat flour, bran, cereal, vermicelli, soba, malt vinegar,
+  ["", "gluten", `noodle, tortilla, wrap, wholegrain, whole grain, multigrain, oatmilk, oat, oatmeal, oat milk, oat flour, bran, cereal, vermicelli, soba, malt vinegar,
     breakfast cereal, spring roll, stuffing`],
   ["", "gluten,egg,milk", "cornbread, corn bread"],
   ["", "gluten,tree-nut", "granola, muesli"],
